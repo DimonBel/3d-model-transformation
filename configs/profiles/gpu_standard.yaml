@@ -1,0 +1,21 @@
+# gpu_standard — THIS machine: GTX 1650 SUPER 4 GB, i3-10100 (4C/8T), 15.8 GB RAM.
+# Sizing rationale: one model resident at a time, batch 1, <=1024 px for detectors,
+# <=2000 px for SfM, <=1600 px for dense stereo (see HARDWARE.md §5-§6).
+run: {threads: 6, device: cuda}
+ingest: {min_short_side: 640}
+detect: {max_image_size: 1024, batch_size: 1, amp: true}
+identity: {embedder: dinov2_small, embed_size: 518, local_feature: sift,
+           recheck: {enabled: true, min_track_overlap: 3}}
+segment: {backend: sam2, points_per_side: 16}
+preprocess: {max_views: 60, undistort: false}   # the photogrammetry backend does its own remap
+cameras:
+  feature: {max_image_size: 2000, use_gpu: true}
+  matcher: exhaustive                            # <=60 views: 1770 pairs
+reconstruction:
+  dense: {enabled: true, max_image_size: 1600,
+          fusion: {max_image_size: 1600, check_num_images: 40, mask_smoke_test: true}}
+  mesh: {method: poisson, poisson_depth: 9, simplify_target_faces: 150000}
+  texture: {max_texture_size: 2048}
+isolate:
+  visibility: {source: dense_depth}
+export: {preview: false}
