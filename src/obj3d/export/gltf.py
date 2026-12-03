@@ -7,6 +7,7 @@ the deliverable contract, and hand-writing keeps them stable across trimesh vers
 
 from __future__ import annotations
 
+import os
 from io import BytesIO
 from pathlib import Path
 
@@ -61,26 +62,53 @@ def write_obj(
             texture = None
             uv = None
 
-    lines: list[str] = ["# obj3d export", f"mtllib {MTL_NAME}" if texture else "# untextured", "o object"]
-    for v in vertices:
-        lines.append(f"v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}")
-    if uv is not None:
-        # trimesh stores UVs with a top-left origin; OBJ expects bottom-left.
-        for t in uv:
-            lines.append(f"vt {t[0]:.6f} {1.0 - t[1]:.6f}")
-    for n in normals:
-        lines.append(f"vn {n[0]:.6f} {n[1]:.6f} {n[2]:.6f}")
-    if texture:
-        lines.append("usemtl material_0")
-    for face in faces:
-        if uv is not None:
-            triplets = [f"{i + 1}/{i + 1}/{i + 1}" for i in face]
-        else:
-            triplets = [f"{i + 1}//{i + 1}" for i in face]
-        lines.append("f " + " ".join(triplets))
-
     written: dict[str, Path] = {}
-    written["obj"] = atomic_write_bytes(out_dir / OBJ_NAME, ("\n".join(lines) + "\n").encode("ascii"))
+    target = out_dir / OBJ_NAME
+    tmp = target.with_name(f".{target.name}.tmp-{os.getpid()}")
+    chunk = 32768
+    try:
+        with tmp.open("w", encoding="ascii", newline="\n") as handle:
+            handle.write("# obj3d export\n")
+            handle.write(f"mtllib {MTL_NAME}\n" if texture else "# untextured\n")
+            handle.write("o object\n")
+            # Stream in chunks: a non-indexed 230k-face mesh is ~700k vertices, and materialising
+            # every line (plus one joined string and one bytes copy) cost 9.6 GB RSS.
+            for start in range(0, len(vertices), chunk):
+                block = vertices[start : start + chunk]
+                handle.write("".join(f"v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}\n" for v in block))
+            if uv is not None:
+                # trimesh stores UVs with a top-left origin; OBJ expects bottom-left.
+                for start in range(0, len(uv), chunk):
+                    block = uv[start : start + chunk]
+                    handle.write("".join(f"vt {t[0]:.6f} {1.0 - t[1]:.6f}\n" for t in block))
+            for start in range(0, len(normals), chunk):
+                block = normals[start : start + chunk]
+                handle.write("".join(f"vn {n[0]:.6f} {n[1]:.6f} {n[2]:.6f}\n" for n in block))
+            if texture:
+                handle.write("usemtl material_0\n")
+            for start in range(0, len(faces), chunk):
+                block = faces[start : start + chunk]
+                if uv is not None:
+                    handle.write(
+                        "".join(
+                            "f %d/%d/%d %d/%d/%d %d/%d/%d\n"
+                            % (a + 1, a + 1, a + 1, b + 1, b + 1, b + 1, c + 1, c + 1, c + 1)
+                            for a, b, c in block
+                        )
+                    )
+                else:
+                    handle.write(
+                        "".join(
+                            "f %d//%d %d//%d %d//%d\n"
+                            % (a + 1, a + 1, b + 1, b + 1, c + 1, c + 1)
+                            for a, b, c in block
+                        )
+                    )
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():  # pragma: no cover - only on failure
+            tmp.unlink()
+    written["obj"] = target
     if texture is not None:
         mtl = "\n".join(
             [

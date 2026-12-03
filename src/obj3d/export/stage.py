@@ -20,7 +20,7 @@ from ..config import Config
 from ..context import RunContext
 from ..contracts import StageResult
 from ..errors import ConfigError, StageError, UsageError
-from ..io.atomic import atomic_write_json, ensure_dir, replace_dir
+from ..io.atomic import atomic_write_json, ensure_dir, read_json, replace_dir
 from ..io.index import Index
 from ..profiling.meter import Meter
 from ..profiling.stats import build_stats, write_stats
@@ -32,28 +32,89 @@ from .up import estimate_up
 STAGE = "export"
 
 
-def _resolve_mesh_path(cfg: Config, ctx: RunContext) -> Path:
+def _resolve_mesh_source(cfg: Config, ctx: RunContext) -> tuple[Path, str, bool, dict | None]:
+    """Resolve the mesh to export and whether it is post-isolation (F1 provenance).
+
+    Returns ``(path, source_kind, after_isolation, isolation_report)``. Resolution order for
+    ``--from-reconstruction``: ``isolated_textured.obj`` → ``isolated_mesh.ply`` → ``textured.obj``
+    → ``mesh.ply``. ``after_isolation`` is true only when the artefact came from the isolate stage
+    **and** that stage's report says it actually filtered geometry.
+    """
     explicit = cfg.get("export.source_mesh") or cfg.get("export.mesh")
-    isolate_enabled = bool(cfg.get("isolate.enabled", True))
     if explicit:
         path = Path(str(explicit))
         if not path.is_absolute():
             path = (Path.cwd() / path).resolve()
-        return path
-    if isolate_enabled:
+        return path, "external_mesh", False, None
+
+    wants_reconstruction = str(cfg.get("export.source") or "").lower() == "reconstruction"
+    if wants_reconstruction:
+        backend = str(cfg.get("export.backend") or cfg.get("reconstruction.backend") or "photogrammetry")
+        root = ctx.out("reconstructions", backend)
+        report_path = ctx.out("isolate", "report.json")
+        report = read_json(report_path) if report_path.is_file() else None
+        isolated_obj = root / "isolated_textured.obj"
+        isolated_ply = root / "isolated_mesh.ply"
+        textured = root / "textured.obj"
+        raw = root / "mesh.ply"
+        filtered = bool((report or {}).get("filtered"))
+        if isolated_obj.is_file() and (root / "isolated_textured.mtl").is_file():
+            return isolated_obj, f"{backend}:isolated_textured_obj", filtered, report
+        if isolated_ply.is_file():
+            return isolated_ply, f"{backend}:isolated_mesh", filtered, report
+        if textured.is_file() and (root / "textured.mtl").is_file():
+            return textured, f"{backend}:textured_obj", False, report
+        if raw.is_file():
+            return raw, f"{backend}:mesh", False, report
         raise StageError(
-            "export needs an explicit --mesh in this build: the isolate-aware resolution "
-            "(reconstructions/<backend>/isolated_mesh.ply) lands in iteration 1d. "
+            f"no reconstruction mesh to export in {root} (looked for isolated_textured.obj, "
+            "isolated_mesh.ply, textured.obj, mesh.ply); run `obj3d reconstruct` first"
+        )
+
+    if bool(cfg.get("isolate.enabled", True)):
+        raise StageError(
+            "export needs --mesh or --from-reconstruction in this build: the isolate-aware "
+            "resolution (reconstructions/<backend>/isolated_textured.obj) lands with the isolate stage. "
             "Refusing to guess which mesh to export (review F1)."
         )
-    raise UsageError("export requires --mesh <path> or export.source_mesh in the config")
+    raise UsageError("export requires --mesh <path>, --from-reconstruction or export.source_mesh")
 
 
-def _count_components(mesh: trimesh.Trimesh) -> int:
-    try:
-        return int(len(mesh.split(only_watertight=False)))
-    except Exception:  # pragma: no cover - defensive
+def _count_components(mesh: trimesh.Trimesh, isolate_report: dict | None = None) -> int:
+    """Connected surface components; never 0 for a non-empty mesh.
+
+    The isolation report is authoritative when isolation ran (it selected components explicitly).
+    Otherwise the count is computed on position-welded topology, not ``mesh.split``: a non-indexed
+    textured mesh has no shared vertex indices at all, and splitting it by its UV-seamed vertices
+    reports thousands of phantom components (and copies a submesh per phantom).
+    """
+    if len(mesh.faces) == 0:
         return 0
+    reported = ((isolate_report or {}).get("components") or {}).get("out")
+    if reported is not None:
+        try:
+            return max(1, int(reported))
+        except (TypeError, ValueError):  # pragma: no cover - defensive
+            pass
+    try:
+        positions = np.asarray(mesh.vertices, dtype=np.float64)
+        unique, inverse = np.unique(positions, axis=0, return_inverse=True)
+        faces = inverse[np.asarray(mesh.faces, dtype=np.int64)]
+        keep = (
+            (faces[:, 0] != faces[:, 1])
+            & (faces[:, 1] != faces[:, 2])
+            & (faces[:, 0] != faces[:, 2])
+        )
+        faces = faces[keep]
+        if len(faces) == 0:  # every triangle collapsed; the input was still non-empty
+            return 1
+        topology = trimesh.Trimesh(vertices=unique, faces=faces, process=False)
+        adjacency = topology.face_adjacency
+        if len(adjacency) == 0:  # isolated triangles: each is its own component
+            return max(1, int(len(faces)))
+        return max(1, int(len(trimesh.graph.connected_components(adjacency, min_len=1))))
+    except Exception:  # pragma: no cover - defensive: never report a fake zero
+        return 1
 
 
 def _texture_coverage(mesh: trimesh.Trimesh, texture) -> float | None:
@@ -75,7 +136,7 @@ def _resolve_views(ctx: RunContext, index: Index | None) -> tuple[list[str], lis
 
     Returns ``(views_used, views_excluded)``. A name that is not in ``index.json`` is a config
     error (exit 2), never a silent no-op; exclusion is applied to the in-memory index only,
-    because ``index.json`` is not rewritten by a downstream stage (ARCHITECTURE.md ?5.1 item 3).
+    because ``index.json`` is not rewritten by a downstream stage (ARCHITECTURE.md §5.1 item 3).
     """
     if index is None:
         if ctx.exclude_views:
@@ -109,8 +170,11 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
         index = _load_index(ctx)
         views_used, views_excluded = _resolve_views(ctx, index)
 
-        mesh_path = _resolve_mesh_path(cfg, ctx)
-        ctx.logger.info(STAGE, "load", "loading mesh", mesh=str(mesh_path))
+        mesh_path, source_kind, after_isolation, isolate_report = _resolve_mesh_source(cfg, ctx)
+        ctx.logger.info(
+            STAGE, "load", "loading mesh", mesh=str(mesh_path),
+            source_kind=source_kind, after_isolation=after_isolation,
+        )
         data: MeshData = load_mesh(mesh_path)
 
         preview = data.mesh.copy()
@@ -120,8 +184,20 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
             "up_confidence": 0.0,
             "up_axis_estimated": False,
             "applied": False,
+            "source": None,
         }
-        if bool(up_cfg.get("enabled", True)):
+        # the isolate stage already fused plane + camera evidence (F10); prefer it over a mesh-only
+        # estimate, which cannot see the ground plane
+        isolate_up = dict((isolate_report or {}).get("up") or {})
+        if isolate_up.get("world_up") and float(isolate_up.get("up_confidence") or 0.0) > 0.0:
+            up_info.update(
+                world_up=[float(v) for v in isolate_up["world_up"]],
+                up_confidence=float(isolate_up.get("up_confidence") or 0.0),
+                up_axis_estimated=bool(isolate_up.get("up_axis_estimated", True)),
+                source="isolate",
+                isolate_sources=isolate_up.get("sources"),
+            )
+        if up_info["source"] is None and bool(up_cfg.get("enabled", True)):
             estimate = estimate_up(
                 preview,
                 normal_tolerance_deg=float(up_cfg.get("normal_tolerance_deg", 10.0)),
@@ -129,14 +205,17 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 seed=int(cfg.get("run.seed", 0)),
             )
             up_info.update(estimate)
+            up_info["source"] = "mesh_normals"
+        if up_info.get("source") is not None:
             threshold = float(section.get("up_confidence_min", 0.6))
-            confidence = float(estimate.get("up_confidence") or 0.0)
+            confidence = float(up_info.get("up_confidence") or 0.0)
             if confidence >= threshold:
-                rotation = rotate_up_to_y(preview, np.asarray(estimate["world_up"], dtype=np.float64))
+                rotation = rotate_up_to_y(preview, np.asarray(up_info["world_up"], dtype=np.float64))
                 up_info["applied"] = True
                 up_info["rotation"] = np.asarray(rotation).round(6).tolist()
                 ctx.logger.info(
-                    STAGE, "up", "rotated to +Y", confidence=confidence, threshold=threshold
+                    STAGE, "up", "rotated to +Y", confidence=confidence, threshold=threshold,
+                    source=up_info["source"],
                 )
             else:
                 ctx.logger.info(
@@ -145,6 +224,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                     "up estimate below threshold; keeping the world frame",
                     confidence=confidence,
                     threshold=threshold,
+                    source=up_info["source"],
                 )
 
         offset = [0.0, 0.0, 0.0]
@@ -175,14 +255,18 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
 
             geometry = {
                 "source": str(mesh_path),
+                "source_kind": source_kind,
                 "source_sha256": _sha256(mesh_path),
-                "after_isolation": False,
+                "after_isolation": bool(after_isolation),
                 "vertices": int(len(preview.vertices)),
                 "faces": int(len(preview.faces)),
-                "components": _count_components(preview),
+                "components": _count_components(
+                    preview, isolate_report if after_isolation else None
+                ),
                 "is_watertight": bool(preview.is_watertight),
                 "vertices_in": data.vertices_in,
                 "faces_in": data.faces_in,
+                "welding": data.welded,
             }
             texture_info = {
                 "count": 1 if data.texture is not None else 0,
@@ -195,8 +279,25 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 "faces": geometry["faces"],
                 "glb_bytes": file_size(written.get("glb")) if "glb" in written else None,
             }
+            export_runtime_s = round(float(meter.runtime_s), 3)
+            runtime_backend = str(cfg.get("reconstruction.backend") or "photogrammetry")
+            upstream_s, runtime_sources = _pipeline_runtime(ctx.output_root, runtime_backend)
+            pipeline_total = round((upstream_s or 0.0) + export_runtime_s, 3)
             performance = {
-                "stage_runtime_s": meter.runtime_s,
+                "export_runtime_s": export_runtime_s,
+                "pipeline_total_runtime_s": pipeline_total,
+                "pipeline_total_source": (
+                    "sum of output/<stage>/stats.json runtime_s for available stages "
+                    "+ export_runtime_s"
+                ),
+                "pipeline_runtime_by_stage_s": runtime_sources,
+                "pipeline_total_is_export_only": upstream_s is None,
+                "pipeline_total_note": (
+                    "no upstream stage stats.json found; pipeline_total_runtime_s equals "
+                    "export_runtime_s"
+                    if upstream_s is None
+                    else None
+                ),
                 "peak_rss_mb": round(meter.peak_rss_mb, 1) if meter.peak_rss_mb else None,
                 "peak_vram_mb": round(meter.peak_vram_mb, 1) if meter.peak_vram_mb else None,
                 "output_bytes": sum(file_size(p) or 0 for p in written.values()),
@@ -214,13 +315,18 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                     "mean_reproj_err_px": report.get("mean_reproj_err_px"),
                 }
 
+            code_commit, code_commit_error = _git_commit()
             method = {
-                "backend": "external_mesh",
+                "backend": "external_mesh" if source_kind == "external_mesh" else "photogrammetry",
                 "backend_version": None,
-                "pipeline": "export_only",
-                "contract_version": "1.1.0",
+                "pipeline": "export_only"
+                if source_kind == "external_mesh"
+                else ("photogrammetry_isolated" if after_isolation else "photogrammetry_pre_isolation"),
+                "contract_version": "1.2.0",
                 "config_hash": ctx.config_hash,
-                "code_commit": _git_commit(),
+                "code_commit": code_commit,
+                "code_commit_source": "git rev-parse --short=12 HEAD in the pipeline checkout",
+                "code_commit_error": code_commit_error,
             }
             units = {
                 "scale": "unscaled",
@@ -228,6 +334,30 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 "output_up_axis": "Y" if up_info.get("applied") else None,
             }
             warnings = list(data.warnings)
+            isolation_summary = None
+            if after_isolation and isolate_report:
+                isolation_summary = {
+                    "method": isolate_report.get("method"),
+                    "faces_in": isolate_report.get("faces", {}).get("in"),
+                    "faces_out": isolate_report.get("faces", {}).get("out"),
+                    "components_in": isolate_report.get("components", {}).get("in"),
+                    "components_out": isolate_report.get("components", {}).get("out"),
+                    "plane_removed": isolate_report.get("plane", {}).get("removed"),
+                    "background_contamination_proxy": isolate_report.get("proxies", {}).get(
+                        "background_contamination_proxy"
+                    ),
+                    "support_mean_p50": isolate_report.get("mask_support", {})
+                    .get("votes_percentiles", {})
+                    .get("p50"),
+                    "report": "isolate/report.json",
+                }
+            elif after_isolation:  # pragma: no cover - isolate artefacts without a report
+                isolation_summary = {"report": None}
+            else:
+                warnings.append(
+                    "isolation has not run: this mesh is pre-isolation "
+                    "(geometry.after_isolation: false) and may contain surroundings"
+                )
             if not up_info.get("applied"):
                 warnings.append(
                     "up axis not applied (confidence below threshold); the GLB keeps the world frame"
@@ -245,7 +375,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 bounds=mesh_bounds(preview),
                 cameras=cameras,
                 source_images=_source_images(index, views_used),
-                isolation=None,  # never claim isolation that did not run (F1)
+                isolation=isolation_summary,
                 versions=ctx.versions(),
                 warnings=warnings,
             )
@@ -314,6 +444,13 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
             meter.stop()
 
 
+def _active_names(output_root: Path) -> list[str]:
+    index_path = Path(output_root) / "datasets" / "index.json"
+    if not index_path.is_file():
+        return []
+    return [v.image_name for v in Index.load(index_path).active()]
+
+
 def _sha256(path: Path, chunk: int = 1 << 20) -> str:
     import hashlib
 
@@ -324,17 +461,84 @@ def _sha256(path: Path, chunk: int = 1 << 20) -> str:
     return digest.hexdigest()
 
 
-def _git_commit() -> str | None:
-    try:
-        import subprocess
+_STATS_LOCATIONS: dict[str, tuple[str, ...]] = {
+    "ingest": ("datasets/stats.json",),
+    "detect": ("detections/stats.json",),
+    "segment": ("masks/stats.json",),
+    "preprocess": ("datasets/stats_preprocess.json",),
+    "cameras": ("cameras/stats.json",),
+    "reconstruct": ("reconstructions/{backend}/stats.json",),
+    "isolate": ("isolate/stats.json",),
+}
 
-        out = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+
+def _pipeline_runtime(
+    output_root: Path, backend: str = "photogrammetry"
+) -> tuple[float | None, dict[str, float]]:
+    """Sum the recorded runtime of upstream stages; ``None`` when none were recorded.
+
+    Stage stats live in their own artefact directories (``datasets/stats.json``,
+    ``masks/stats.json``, ``reconstructions/<backend>/stats.json`` ...), not ``<stage>/stats.json``.
+    The export pass must never be presented as the pipeline total: on a standalone export there
+    are no upstream stats, and the result says so explicitly.
+    """
+    per_stage: dict[str, float] = {}
+    for stage, locations in _STATS_LOCATIONS.items():
+        for template in locations:
+            path = Path(output_root) / template.format(backend=backend)
+            if not path.is_file():
+                continue
+            try:
+                payload = read_json(path)
+            except Exception:  # pragma: no cover - corrupt stats must not break export
+                continue
+            if payload.get("stage") not in (stage, None):
+                continue
+            if payload.get("skipped"):
+                per_stage[stage] = 0.0
+            else:
+                value = payload.get("runtime_s")
+                if value is not None:
+                    per_stage[stage] = round(float(value), 3)
+            break
+    return (round(sum(per_stage.values()), 3) if per_stage else None), per_stage
+
+
+def _git_commit(root: Path | None = None) -> tuple[str | None, str | None]:
+    """Return ``(commit, error)`` for the checkout that contains this package.
+
+    Never points at an unrelated parent repository: the package directory must be a git
+    top-level (not merely nested somewhere) and must carry the project's ``pyproject.toml``.
+    When git is unavailable the caller records ``null`` plus the reason.
+    """
+    import subprocess
+
+    repo_root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    if not (repo_root / "pyproject.toml").is_file():
+        return None, f"not a source checkout: {repo_root / 'pyproject.toml'} is missing"
+    try:
+        top = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
             timeout=5,
-            cwd=str(Path(__file__).resolve().parents[3]),
         )
-        return out.stdout.strip() or None
-    except Exception:  # pragma: no cover
-        return None
+        if top.returncode != 0:
+            return None, (top.stderr or "git rev-parse --show-toplevel failed").strip()
+        toplevel = Path(top.stdout.strip()).resolve()
+        if toplevel != repo_root.resolve():
+            return None, f"package is not at the git root: {toplevel}"
+        rev = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--short=12", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if rev.returncode != 0:
+            return None, (rev.stderr or "git rev-parse HEAD failed").strip()
+        commit = rev.stdout.strip()
+        return (commit, None) if commit else (None, "git rev-parse HEAD returned nothing")
+    except FileNotFoundError:
+        return None, "git executable not found"
+    except Exception as exc:  # pragma: no cover - defensive
+        return None, f"{type(exc).__name__}: {exc}"
