@@ -1,0 +1,671 @@
+{
+  "schema_version": 1,
+  "test": "indian_lamps_zero_shot_detection",
+  "created_utc": "2026-12-03T20:32:00Z",
+  "provenance": {
+    "dataset_id": "kaggle_poona_traditional_indian_lamps",
+    "dataset_path": "datasets/indian_lamps",
+    "dataset_license": "CC-BY-4.0",
+    "dataset_metadata_id": "poona/traditional-indian-lamps-dataset",
+    "split_used": "val (100 images, 195 boxes)",
+    "val_list_sha256": "dc5ea001c0353b1751a75dd1e794f7203dc6f557745fb915a44860dcd63a763f",
+    "val_hashing": "sha256 over sorted 'name:sha256(label):sha256(image)' lines",
+    "code_commit": "cbe3bbe96ec2fb488184561888b6cd02928576cc",
+    "worktree_dirty": true,
+    "src_tree_sha256": "33f770a891655654328c533c6fba1d33f8e3e38ed0a8935961930209165a5f1a",
+    "src_py_files": 80,
+    "eval_script": "benchmarks/indian_lamps/evaluate_detection.py",
+    "eval_script_sha256": "cf090defcfd17580509e46640a623a335b7bc9043dc7ce2b53af105f8b33c27c",
+    "model": {
+      "detector": "IDEA-Research/grounding-dino-tiny (transformers, local weights)",
+      "device": "cuda",
+      "weights_key": "grounding-dino-tiny"
+    },
+    "hardware": {
+      "gpu": "NVIDIA GeForce GTX 1650 SUPER 4 GB",
+      "platform": "Windows-10-10.0.19045-SP0"
+    },
+    "run_ids": {
+      "0": "e_indian_lamps_val_c0",
+      "1": "e_indian_lamps_val_c1",
+      "2": "e_indian_lamps_val_c2",
+      "3": "e_indian_lamps_val_c3",
+      "4": "e_indian_lamps_val_c4"
+    },
+    "gpu_free_mb_at_each_start": "see output/indian_lamps_eval/detect_timings.csv"
+  },
+  "protocol": {
+    "iou_threshold": 0.5,
+    "matching": "per image, score-ordered greedy one-to-one at IoU>=0.5",
+    "primary_row": "all candidates emitted by the detector (box_threshold 0.25, NMS 0.6)",
+    "secondary_row": "best-F1 score threshold (oracle, label-tuned, reported for diagnosis only)",
+    "ap50": "all-point interpolated AP@0.5 over all predictions",
+    "zero_shot": true,
+    "note": "the detector was not trained on this dataset; prompts are static, no per-class tuning"
+  },
+  "classes": [
+    {
+      "class_id": 0,
+      "class_name": "clay_diya",
+      "prompt": "clay oil lamp",
+      "n_gt_boxes": 41,
+      "n_images_with_class": 33,
+      "n_images": 100,
+      "n_pred_boxes": 237,
+      "boxes_per_image": 2.37,
+      "primary_iou50_thr0.25": {
+        "threshold": 0.25,
+        "tp": 19,
+        "fp": 218,
+        "fn": 22,
+        "precision": 0.0802,
+        "recall": 0.4634,
+        "f1": 0.1367,
+        "mean_score_tp": 0.3688,
+        "mean_score_fp": 0.5319,
+        "fp_on_images_without_class": 139,
+        "fp_on_images_with_class": 79,
+        "fp_other_class_iou50": 132,
+        "n_images_without_class": 67
+      },
+      "best_f1_iou50": {
+        "threshold": 0.2641,
+        "tp": 19,
+        "fp": 215,
+        "fn": 22,
+        "precision": 0.0812,
+        "recall": 0.4634,
+        "f1": 0.1382,
+        "mean_score_tp": 0.3688,
+        "mean_score_fp": 0.5358,
+        "fp_on_images_without_class": 139,
+        "fp_on_images_with_class": 76,
+        "fp_other_class_iou50": 132,
+        "n_images_without_class": 67
+      },
+      "iou_sensitivity_thr0.25": {
+        "0.3": {
+          "tp": 22,
+          "fp": 215,
+          "fn": 19,
+          "precision": 0.0928,
+          "recall": 0.5366,
+          "f1": 0.1583
+        },
+        "0.5": {
+          "tp": 19,
+          "fp": 218,
+          "fn": 22,
+          "precision": 0.0802,
+          "recall": 0.4634,
+          "f1": 0.1367
+        },
+        "0.75": {
+          "tp": 0,
+          "fp": 237,
+          "fn": 41,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "ap50": 0.0376,
+      "class_confusion": {
+        "matched_gt_by_class": {
+          "0": 19,
+          "1": 39,
+          "2": 31,
+          "3": 28,
+          "4": 30
+        },
+        "any_lamp_precision": 0.6203,
+        "any_lamp_recall_of_all_gt": 0.7538,
+        "n_gt_all_classes": 195
+      },
+      "run": {
+        "output_root": "output/indian_lamps_eval/c0",
+        "model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 2.68,
+          "params_m": 172.25,
+          "torch_peak_mb": 1480.8
+        },
+        "params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      }
+    },
+    {
+      "class_id": 1,
+      "class_name": "brass_kuthuvilakku",
+      "prompt": "brass oil lamp",
+      "n_gt_boxes": 39,
+      "n_images_with_class": 35,
+      "n_images": 100,
+      "n_pred_boxes": 233,
+      "boxes_per_image": 2.33,
+      "primary_iou50_thr0.25": {
+        "threshold": 0.25,
+        "tp": 39,
+        "fp": 194,
+        "fn": 0,
+        "precision": 0.1674,
+        "recall": 1.0,
+        "f1": 0.2868,
+        "mean_score_tp": 0.6951,
+        "mean_score_fp": 0.4705,
+        "fp_on_images_without_class": 150,
+        "fp_on_images_with_class": 44,
+        "fp_other_class_iou50": 113,
+        "n_images_without_class": 65
+      },
+      "best_f1_iou50": {
+        "threshold": 0.6785,
+        "tp": 25,
+        "fp": 24,
+        "fn": 14,
+        "precision": 0.5102,
+        "recall": 0.641,
+        "f1": 0.5682,
+        "mean_score_tp": 0.7952,
+        "mean_score_fp": 0.7944,
+        "fp_on_images_without_class": 23,
+        "fp_on_images_with_class": 1,
+        "fp_other_class_iou50": 15,
+        "n_images_without_class": 65
+      },
+      "iou_sensitivity_thr0.25": {
+        "0.3": {
+          "tp": 39,
+          "fp": 194,
+          "fn": 0,
+          "precision": 0.1674,
+          "recall": 1.0,
+          "f1": 0.2868
+        },
+        "0.5": {
+          "tp": 39,
+          "fp": 194,
+          "fn": 0,
+          "precision": 0.1674,
+          "recall": 1.0,
+          "f1": 0.2868
+        },
+        "0.75": {
+          "tp": 30,
+          "fp": 203,
+          "fn": 9,
+          "precision": 0.1288,
+          "recall": 0.7692,
+          "f1": 0.2206
+        }
+      },
+      "ap50": 0.5126,
+      "class_confusion": {
+        "matched_gt_by_class": {
+          "0": 19,
+          "1": 39,
+          "2": 33,
+          "3": 29,
+          "4": 30
+        },
+        "any_lamp_precision": 0.6438,
+        "any_lamp_recall_of_all_gt": 0.7692,
+        "n_gt_all_classes": 195
+      },
+      "run": {
+        "output_root": "output/indian_lamps_eval/c1",
+        "model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 6.49,
+          "params_m": 172.25,
+          "torch_peak_mb": 1480.8
+        },
+        "params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      }
+    },
+    {
+      "class_id": 2,
+      "class_name": "kamakshi_amman_vilakku",
+      "prompt": "ornate oil lamp",
+      "n_gt_boxes": 38,
+      "n_images_with_class": 32,
+      "n_images": 100,
+      "n_pred_boxes": 233,
+      "boxes_per_image": 2.33,
+      "primary_iou50_thr0.25": {
+        "threshold": 0.25,
+        "tp": 33,
+        "fp": 200,
+        "fn": 5,
+        "precision": 0.1416,
+        "recall": 0.8684,
+        "f1": 0.2435,
+        "mean_score_tp": 0.6097,
+        "mean_score_fp": 0.5064,
+        "fp_on_images_without_class": 151,
+        "fp_on_images_with_class": 49,
+        "fp_other_class_iou50": 120,
+        "n_images_without_class": 68
+      },
+      "best_f1_iou50": {
+        "threshold": 0.4767,
+        "tp": 26,
+        "fp": 90,
+        "fn": 12,
+        "precision": 0.2241,
+        "recall": 0.6842,
+        "f1": 0.3377,
+        "mean_score_tp": 0.6665,
+        "mean_score_fp": 0.6871,
+        "fp_on_images_without_class": 67,
+        "fp_on_images_with_class": 23,
+        "fp_other_class_iou50": 66,
+        "n_images_without_class": 68
+      },
+      "iou_sensitivity_thr0.25": {
+        "0.3": {
+          "tp": 36,
+          "fp": 197,
+          "fn": 2,
+          "precision": 0.1545,
+          "recall": 0.9474,
+          "f1": 0.2657
+        },
+        "0.5": {
+          "tp": 33,
+          "fp": 200,
+          "fn": 5,
+          "precision": 0.1416,
+          "recall": 0.8684,
+          "f1": 0.2435
+        },
+        "0.75": {
+          "tp": 1,
+          "fp": 232,
+          "fn": 37,
+          "precision": 0.0043,
+          "recall": 0.0263,
+          "f1": 0.0074
+        }
+      },
+      "ap50": 0.2486,
+      "class_confusion": {
+        "matched_gt_by_class": {
+          "0": 19,
+          "1": 39,
+          "2": 33,
+          "3": 29,
+          "4": 29
+        },
+        "any_lamp_precision": 0.6395,
+        "any_lamp_recall_of_all_gt": 0.7641,
+        "n_gt_all_classes": 195
+      },
+      "run": {
+        "output_root": "output/indian_lamps_eval/c2",
+        "model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 9.25,
+          "params_m": 172.25,
+          "torch_peak_mb": 1480.8
+        },
+        "params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      }
+    },
+    {
+      "class_id": 3,
+      "class_name": "hanging_thookku_vilakku",
+      "prompt": "hanging oil lamp",
+      "n_gt_boxes": 33,
+      "n_images_with_class": 30,
+      "n_images": 100,
+      "n_pred_boxes": 239,
+      "boxes_per_image": 2.39,
+      "primary_iou50_thr0.25": {
+        "threshold": 0.25,
+        "tp": 29,
+        "fp": 210,
+        "fn": 4,
+        "precision": 0.1213,
+        "recall": 0.8788,
+        "f1": 0.2132,
+        "mean_score_tp": 0.5611,
+        "mean_score_fp": 0.4983,
+        "fp_on_images_without_class": 162,
+        "fp_on_images_with_class": 48,
+        "fp_other_class_iou50": 125,
+        "n_images_without_class": 70
+      },
+      "best_f1_iou50": {
+        "threshold": 0.6127,
+        "tp": 15,
+        "fp": 56,
+        "fn": 18,
+        "precision": 0.2113,
+        "recall": 0.4545,
+        "f1": 0.2885,
+        "mean_score_tp": 0.7042,
+        "mean_score_fp": 0.7486,
+        "fp_on_images_without_class": 46,
+        "fp_on_images_with_class": 10,
+        "fp_other_class_iou50": 39,
+        "n_images_without_class": 70
+      },
+      "iou_sensitivity_thr0.25": {
+        "0.3": {
+          "tp": 29,
+          "fp": 210,
+          "fn": 4,
+          "precision": 0.1213,
+          "recall": 0.8788,
+          "f1": 0.2132
+        },
+        "0.5": {
+          "tp": 29,
+          "fp": 210,
+          "fn": 4,
+          "precision": 0.1213,
+          "recall": 0.8788,
+          "f1": 0.2132
+        },
+        "0.75": {
+          "tp": 20,
+          "fp": 219,
+          "fn": 13,
+          "precision": 0.0837,
+          "recall": 0.6061,
+          "f1": 0.1471
+        }
+      },
+      "ap50": 0.1603,
+      "class_confusion": {
+        "matched_gt_by_class": {
+          "0": 22,
+          "1": 39,
+          "2": 33,
+          "3": 29,
+          "4": 29
+        },
+        "any_lamp_precision": 0.636,
+        "any_lamp_recall_of_all_gt": 0.7795,
+        "n_gt_all_classes": 195
+      },
+      "run": {
+        "output_root": "output/indian_lamps_eval/c3",
+        "model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 6.7,
+          "params_m": 172.25,
+          "torch_peak_mb": 1480.8
+        },
+        "params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      }
+    },
+    {
+      "class_id": 4,
+      "class_name": "panchamukhi_aarti_lamp",
+      "prompt": "five-wick oil lamp",
+      "n_gt_boxes": 44,
+      "n_images_with_class": 38,
+      "n_images": 100,
+      "n_pred_boxes": 226,
+      "boxes_per_image": 2.26,
+      "primary_iou50_thr0.25": {
+        "threshold": 0.25,
+        "tp": 29,
+        "fp": 197,
+        "fn": 15,
+        "precision": 0.1283,
+        "recall": 0.6591,
+        "f1": 0.2148,
+        "mean_score_tp": 0.4196,
+        "mean_score_fp": 0.5115,
+        "fp_on_images_without_class": 139,
+        "fp_on_images_with_class": 58,
+        "fp_other_class_iou50": 117,
+        "n_images_without_class": 62
+      },
+      "best_f1_iou50": {
+        "threshold": 0.3506,
+        "tp": 24,
+        "fp": 143,
+        "fn": 20,
+        "precision": 0.1437,
+        "recall": 0.5455,
+        "f1": 0.2275,
+        "mean_score_tp": 0.4475,
+        "mean_score_fp": 0.5917,
+        "fp_on_images_without_class": 102,
+        "fp_on_images_with_class": 41,
+        "fp_other_class_iou50": 96,
+        "n_images_without_class": 62
+      },
+      "iou_sensitivity_thr0.25": {
+        "0.3": {
+          "tp": 36,
+          "fp": 190,
+          "fn": 8,
+          "precision": 0.1593,
+          "recall": 0.8182,
+          "f1": 0.2667
+        },
+        "0.5": {
+          "tp": 29,
+          "fp": 197,
+          "fn": 15,
+          "precision": 0.1283,
+          "recall": 0.6591,
+          "f1": 0.2148
+        },
+        "0.75": {
+          "tp": 3,
+          "fp": 223,
+          "fn": 41,
+          "precision": 0.0133,
+          "recall": 0.0682,
+          "f1": 0.0222
+        }
+      },
+      "ap50": 0.0935,
+      "class_confusion": {
+        "matched_gt_by_class": {
+          "0": 13,
+          "1": 39,
+          "2": 34,
+          "3": 27,
+          "4": 29
+        },
+        "any_lamp_precision": 0.6283,
+        "any_lamp_recall_of_all_gt": 0.7282,
+        "n_gt_all_classes": 195
+      },
+      "run": {
+        "output_root": "output/indian_lamps_eval/c4",
+        "model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 2.18,
+          "params_m": 172.25,
+          "torch_peak_mb": 1484.5
+        },
+        "params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      }
+    }
+  ],
+  "macro": {
+    "precision": 0.1278,
+    "recall": 0.7739,
+    "f1": 0.219,
+    "ap50": 0.2105
+  },
+  "viz": [
+    "detect_c0_lamp_0401.jpg",
+    "detect_c1_lamp_0408.jpg",
+    "detect_c2_lamp_0405.jpg",
+    "detect_c3_lamp_0403.jpg",
+    "detect_c4_lamp_0401.jpg"
+  ],
+  "posthoc_prompt_argmax": {
+    "description": "for each GT box, argmax over the 5 prompt runs of the best score at IoU>=0.5",
+    "not_a_detector_row": true,
+    "min_score": 0.25,
+    "n_gt": 195,
+    "n_covered": 156,
+    "n_abstain": 39,
+    "accuracy_covered": 0.1538,
+    "accuracy_all": 0.1231,
+    "per_class_recall": {
+      "0": {
+        "gt": 41,
+        "correct": 6,
+        "recall": 0.1463
+      },
+      "1": {
+        "gt": 39,
+        "correct": 0,
+        "recall": 0.0
+      },
+      "2": {
+        "gt": 38,
+        "correct": 6,
+        "recall": 0.1579
+      },
+      "3": {
+        "gt": 33,
+        "correct": 11,
+        "recall": 0.3333
+      },
+      "4": {
+        "gt": 44,
+        "correct": 1,
+        "recall": 0.0227
+      }
+    },
+    "mean_best_score_by_prompt_x_gt_class": {
+      "0": {
+        "0": 0.171,
+        "1": 0.695,
+        "2": 0.522,
+        "3": 0.454,
+        "4": 0.326
+      },
+      "1": {
+        "0": 0.173,
+        "1": 0.695,
+        "2": 0.504,
+        "3": 0.482,
+        "4": 0.307
+      },
+      "2": {
+        "0": 0.174,
+        "1": 0.702,
+        "2": 0.53,
+        "3": 0.489,
+        "4": 0.304
+      },
+      "3": {
+        "0": 0.188,
+        "1": 0.668,
+        "2": 0.511,
+        "3": 0.493,
+        "4": 0.303
+      },
+      "4": {
+        "0": 0.115,
+        "1": 0.692,
+        "2": 0.496,
+        "3": 0.428,
+        "4": 0.277
+      }
+    },
+    "confusion_gt_x_pred": {
+      "0": {
+        "0": 6,
+        "1": 6,
+        "2": 5,
+        "3": 5,
+        "4": 0,
+        "abstain": 19
+      },
+      "1": {
+        "0": 8,
+        "1": 0,
+        "2": 15,
+        "3": 2,
+        "4": 14
+      },
+      "2": {
+        "0": 21,
+        "1": 0,
+        "2": 6,
+        "3": 3,
+        "4": 4,
+        "abstain": 4
+      },
+      "3": {
+        "0": 2,
+        "1": 4,
+        "2": 11,
+        "3": 11,
+        "4": 1,
+        "abstain": 4
+      },
+      "4": {
+        "0": 15,
+        "1": 6,
+        "2": 1,
+        "3": 9,
+        "4": 1,
+        "abstain": 12
+      }
+    }
+  }
+}
