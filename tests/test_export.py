@@ -150,9 +150,10 @@ def test_pipeline_runtime_sums_the_real_stage_stats_locations(tmp_path) -> None:
 def test_git_commit_returns_null_and_reason_outside_a_checkout(tmp_path) -> None:
     from obj3d.export.stage import _git_commit
 
-    commit, error = _git_commit(tmp_path)
+    commit, error, repository = _git_commit(tmp_path)
     assert commit is None
     assert error and "pyproject.toml" in error
+    assert repository is None
 
 
 def test_export_metadata_points_at_the_pipeline_checkout(cube_ply, ctx_factory) -> None:
@@ -162,8 +163,10 @@ def test_export_metadata_points_at_the_pipeline_checkout(cube_ply, ctx_factory) 
     method = metadata["method"]
     assert method["code_commit_source"] == "git rev-parse --short=12 HEAD in the pipeline checkout"
     assert "code_commit_error" in method
+    assert "code_commit_repository" in method
     if method["code_commit"] is not None:
         assert method["code_commit_error"] is None
+        assert method["code_commit_repository"]
 
 
 def test_export_writes_obj_triplet_with_portable_references(cube_obj, ctx_factory) -> None:

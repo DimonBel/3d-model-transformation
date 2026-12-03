@@ -119,13 +119,30 @@ class Meter:
         self.stop()
 
     # -- sampling -------------------------------------------------------------------
+    def _rss_mb(self) -> float:
+        """RSS of this process **plus its children** (COLMAP runs as subprocesses).
+
+        Sampling only the parent under-reported peak memory by an order of magnitude for stages
+        that shell out (reconstruct: 161 MB parent, several GB in COLMAP children).
+        """
+        total = self._process.memory_info().rss
+        try:
+            for child in self._process.children(recursive=True):
+                try:
+                    total += child.memory_info().rss
+                except psutil.Error:  # child exited between listing and reading
+                    continue
+        except psutil.Error:  # pragma: no cover
+            pass
+        return total / (1024 * 1024)
+
     def _sample_loop(self) -> None:
         while not self._stop.wait(self.interval_s):
             self._sample_once()
 
     def _sample_once(self) -> None:
         try:
-            rss = self._process.memory_info().rss / (1024 * 1024)
+            rss = self._rss_mb()
             cpu = self._process.cpu_percent(None)
         except psutil.Error:  # pragma: no cover
             return
@@ -159,6 +176,7 @@ class Meter:
             "peak_vram_mb": peak,
             "peak_cpu_pct": round(self.peak_cpu_pct, 1) if self.peak_cpu_pct else None,
             "peak_gpu_util_pct": round(self.peak_gpu_util_pct, 1) if self.peak_gpu_util_pct else None,
+            "rss_includes_children": True,
             "gpu": {
                 "name": self.gpu_name,
                 "sampler": self.sampler,

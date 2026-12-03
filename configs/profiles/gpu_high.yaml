@@ -6,6 +6,7 @@ segment: {backend: sam2, models: {sam2: facebook/sam2.1-hiera-base-plus}, points
 preprocess: {max_views: 120}
 cameras: {feature: {max_image_size: 3200}, matcher: vocab_tree}
 reconstruction:
-  dense: {enabled: true, max_image_size: 2400}
+  preset: custom                    # >=16 GB VRAM: no 4gb_safe clamp
+  dense: {enabled: true, max_image_size: 2400, geom_consistency: true, num_samples: 15}
   mesh: {method: poisson, poisson_depth: 11, simplify_target_faces: 500000}
   texture: {max_texture_size: 4096}

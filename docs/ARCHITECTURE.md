@@ -1,12 +1,11 @@
 # obj3d — Architecture and Stage Contracts (v1)
 
 Status: **frozen for Phase 1** on 2026-12-03 (iteration 0), pending reviewer sign-off and ADR-001.
-Owner: Agent C (developer). Modules under `src/obj3d/**` follow AGENTS.md §4; the backend directory
-`src/obj3d/reconstruction/backends/**` is owned by recon-specialist (Agent D) and this document is the
+Owner: developer. Modules under `src/obj3d/**` follow the module layout in §1.2; the backend directory
+`src/obj3d/reconstruction/backends/**` is owned by the reconstruction specialist and this document is the
 contract they implement against.
 
-Companion documents: `docs/PROJECT_SPEC.md` (requirements, wins on conflict), `AGENTS.md` (§4 module
-layout, §3 ownership), `orchestration/HARDWARE.md` (measured machine limits), `orchestration/PLAN.md`.
+Companion documents: the measured hardware profile (stage limits) and the project decision log.
 
 Scope of this iteration: **design only — no pipeline code was written.** Every literal code block in
 §3 is the exact text that will be committed to `src/obj3d/reconstruction/base.py` in Phase 1.
@@ -128,8 +127,9 @@ src/obj3d/
       photogrammetry/       colmap_patchmatch (P1), colmap_sparse_delaunay (CPU fallback)
       gaussian/             gsplat / thesis 3DGS (P3)
       ai/                   hunyuan3d (P4)
-  isolate/                  visibility.py (F4: depth/z-buffer), mask_voting.py, components.py,
-                            plane.py, remesh.py (F1: point-only backends), stage.py
+  isolate/                  support.py (mask votes), visibility.py (F4: rasterised z-buffer),
+                            plane.py (RANSAC ground/pedestal), components.py (support, not size),
+                            up.py (F10: plane x camera consensus), io.py, stage.py
   export/                   upstream.py (F1: provenance assertion), up.py (F10: up estimate),
                             mesh.py, texture.py, gltf.py, obj.py, metadata.py, evaluate.py, stage.py
   utils/                    imageio.py, geometry.py, paths.py, hashing.py
@@ -276,8 +276,11 @@ isolated artefact while isolation is enabled — see the assertion in §11.3.
   "target": {"prompt": "red car", "category": null, "seed_image": "IMG_0042.jpg",
              "seed_box": [812,340,1460,1010], "box_space": "original_pixels"},
   "method": {"backend": "photogrammetry", "backend_version": "0.1.0",
-             "pipeline": "colmap_dense_poisson+isolate",
-             "contract_version": "1.1.0", "config_hash": "sha256:…", "code_commit": "cbe3bbe"},
+             "pipeline": "photogrammetry_isolated",
+             "contract_version": "1.2.0", "config_hash": "sha256:…",
+             "code_commit": "3f2a9c1d4e5b", "code_commit_error": null,
+             "code_commit_repository": "3d-model-transformation",
+             "code_commit_source": "git rev-parse --short=12 HEAD in the pipeline checkout"},
   "units": {"scale": "metric|estimated|unscaled", "metres_per_unit": 1.0, "output_up_axis": "Y"},
   "up": {"world_up": [0.0, 0.0, 1.0], "up_confidence": 0.0,
          "up_axis_estimated": false, "applied": false},
@@ -301,8 +304,17 @@ isolated artefact while isolation is enabled — see the assertion in §11.3.
 `mask_iou_vs_render_proxy`, `component_count`), `cameras` (`registered_fraction`,
 `mean_reprojection_error_px`), `geometry` (`completeness_proxy`, `accuracy_proxy`, `normal_consistency`,
 `chamfer_distance` when real GT exists), `rendering` (`psnr`/`ssim` only if GT renders exist),
-`performance` (`stage_runtime_s`, `peak_rss_mb`, `peak_vram_mb`, `output_bytes`), and a top-level
+`performance` (`export_runtime_s`, `pipeline_total_runtime_s`, `pipeline_total_source`,
+`pipeline_runtime_by_stage_s`, `peak_rss_mb`, `peak_vram_mb`, `output_bytes`), and a top-level
 `"proxy_metrics_do_not_prove_geometric_accuracy": true`.
+
+**Export memory.** Photogrammetry meshes are often non-indexed (three vertices per triangle). The
+loader welds exactly identical position(+UV) vertices, preserving seams, and the OBJ writer streams
+chunks instead of materialising every line. On the 230,741-face test mesh this changed the full
+export stage from 190 s / 9.6 GB RSS and a 16.4 MB GLB to 25.6 s / 647 MB RSS and a 6.35 MB GLB
+(OBJ 68.8 MB -> 26.3 MB); geometry bounds were identical. `metadata.geometry.welding` records the
+before/after counts, and `geometry.components` is a position-welded topology count (UV seams are
+not topological separations).
 
 #### 2.2.1 Orientation rule (ADR-004, F10)
 
@@ -393,15 +405,21 @@ Every box in `detections/candidates.json`, `detections/identity.json` and
 This is the literal file content for Phase 1 (version `1.1.0`, the iteration-0 fix pass: `MaskState.ABSENT`,
 canonical-mask/consumer-copy rules, the result→export mapping, up-axis ownership). recon-specialist implements
 `ReconstructionBackend` subclasses in `src/obj3d/reconstruction/backends/**`; changes to this file go
-through `orchestration/requests/` and a `CONTRACT_VERSION` bump.
+through a change request and a `CONTRACT_VERSION` bump.
 
 ```python
 """obj3d.reconstruction.base — the frozen reconstruction-backend contract.
 
-Owner: developer (AGENTS.md §3). Frozen 2026-12-03; contract version 1.1.0.
+Owner: developer. Frozen 2026-12-03; contract version 1.2.0.
 1.1.0 = iteration-0 fix pass after review: MaskState.ABSENT, canonical-mask and
 consumer-copy rules (F3/F5), ABSENT views forbidden here (F5), the result->export
 mapping (F1), and up-axis ownership moved to export (F10).
+1.2.0 = 2026-12-04, requested by the reconstruction specialist
+(requested by the reconstruction specialist): adds
+``ReconstructionInput.sparse_model_dir`` (COLMAP dense stereo cannot pick source
+images or depth ranges without shared 3D tracks) and
+``ReconstructionResult.auxiliary_paths`` (OBJ/MTL and similar artefacts the
+runner may copy verbatim). Both are optional, so 1.1.0 backends keep working.
 
 COORDINATE AND UNIT CONVENTIONS (normative)
 -------------------------------------------
@@ -453,11 +471,20 @@ sparse cloud and applies it only above a confidence threshold (ADR-004, F10).
 A backend may resize images internally, provided the mapping is recorded in
 ``ReconstructionResult.metadata['internal_resize']``.
 
+Sparse model (contract 1.2.0): ``sparse_model_dir`` points at the COLMAP sparse
+model produced by the cameras stage (``cameras.bin``/``images.bin``/
+``points3D.bin`` or the ``.txt`` equivalents). It is **read-only**. It exists
+because COLMAP's dense stereo needs shared 3D tracks to pick source images and
+depth ranges; without it PatchMatch writes no depth maps. ``None`` means the
+stage produced no sparse model, and the backend must fall back to its own seed
+geometry **and say so** in ``warnings`` + ``metadata['sparse_source']`` — never
+pretend it used SfM points it did not receive.
+
 BACKEND OBLIGATIONS
 -------------------
 1. Read only the files referenced by the input; write only inside
-   ``input.work_dir`` and to the paths reported in the result. ``image_dir`` and
-   ``mask_dir`` are read-only.
+   ``input.work_dir`` and to the paths reported in the result. ``image_dir``,
+   ``mask_dir`` and ``sparse_model_dir`` are read-only.
 2. ``input.views`` contains only CLEAN / PARTIAL / OCCLUDED views. ABSENT views
    (object not in the frame) are removed by ``preprocess`` before this contract
    and must never appear. Ignore OCCLUDED views for photometric scoring; they
@@ -486,6 +513,10 @@ The backend never decides what is exported. The runner and the stages do:
                              object_points.ply into isolated_mesh.ply;
                              meshing there is developer-owned, not the backend's)
 
+``result.auxiliary_paths`` (OBJ/MTL, previews, per-command logs) are copied
+verbatim by the runner so the artefacts survive, but they are **never** an export
+input: only the paths above feed ``export``.
+
 Export asserts that provenance and refuses to write ``final/`` when the resolved
 geometry input is not the isolated artefact while isolation is enabled.
 """
@@ -500,7 +531,7 @@ from typing import Any, ClassVar, Mapping, Protocol, Sequence, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"
 
 Float3 = NDArray[np.float64]
 Float33 = NDArray[np.float64]
@@ -634,6 +665,7 @@ class ReconstructionInput:
     metres_per_unit: float
     work_dir: Path                          # backend scratch, inside output/reconstructions/<backend>/
     config: Mapping[str, Any]               # resolved `reconstruction:` subtree for this backend
+    sparse_model_dir: Path | None = None    # stage-5 COLMAP model (cameras/images/points3D, .bin|.txt)
     seed: int = 0
     contract_version: str = CONTRACT_VERSION
 
@@ -710,6 +742,7 @@ class ReconstructionResult:
     point_cloud_path: Path | None = None     # .ply or COLMAP .bin, pre-isolation
     mesh_path: Path | None = None            # .ply or .obj, pre-isolation
     texture_paths: tuple[Path, ...] = ()     # base-colour maps, same order as materials
+    auxiliary_paths: tuple[Path, ...] = ()   # OBJ/MTL, previews, logs: copied, never an export input
     gaussians_path: Path | None = None       # .ply with gaussian attributes, P3 only
     cameras_path: Path | None = None         # refined model, COLMAP text/binary or .json
     contract_version: str = CONTRACT_VERSION
@@ -722,7 +755,7 @@ class ReconstructionResult:
                 f"runner speaks {CONTRACT_VERSION}"
             )
         artefacts = [p for p in (self.point_cloud_path, self.mesh_path, self.gaussians_path) if p]
-        for path in artefacts + list(self.texture_paths):
+        for path in artefacts + list(self.texture_paths) + list(self.auxiliary_paths):
             if not path.is_file() or path.stat().st_size == 0:
                 raise ValueError(f"declared artefact missing or empty: {path}")
         if self.success and not artefacts:
@@ -811,6 +844,9 @@ def get_backend(name: str, config: Mapping[str, Any] | None = None) -> Reconstru
 - `extrinsic_convention = WORLD_TO_CAM`, `scale`/`metres_per_unit` from `metadata.json` priors
   (default `UNSCALED`, 1.0).
 - `config` = `cfg["reconstruction"]` minus other backends' keys.
+- `sparse_model_dir` = `output/cameras/sparse/0` when the cameras stage produced a model, else
+  `None`. The backend may read it, never modify it; with `None` it must fall back to its own seed
+  geometry and record `metadata["sparse_source"]` (contract 1.2.0, request 2026-12-03).
 - `work_dir = output/reconstructions/<backend>/work`.
 - Post-conditions checked before returning: `len(views) > 0`; every `view.view_id` equals its index;
   every `view.camera_id` exists; no `mask_state == ABSENT`; the union of mask files exists and matches
@@ -847,6 +883,7 @@ The single camera artefact consumed by `isolate`, `export`, the runner and every
   "intrinsics_space": "original_pixels",
   "created_at": "2026-12-03T12:00:00Z",
   "colmap_sha256": "…",
+  "activity_source": "datasets/viewset.json",
   "views": [
     {
       "view_id": 0,
@@ -861,7 +898,6 @@ The single camera artefact consumed by `isolate`, `export`, the runner and every
       "R_wc": [[1.0,0.0,0.0],[0.0,1.0,0.0],[0.0,0.0,1.0]],
       "t_wc": [0.0, 0.0, 0.0],
       "registered": true,
-      "active": true,
       "mean_reproj_err_px": 0.0,
       "num_points3d": 0
     }
@@ -878,8 +914,10 @@ Normative rules:
 - `R_wc`, `t_wc` are **world → camera**: `X_cam = R_wc @ X_world + t_wc`, OpenCV axes, so
   `C_world = −R_wcᵀ t_wc`. Storing camera-to-world is a contract violation.
 - `distortion` follows the COLMAP parameter order for `model` (`[]` when the model has none).
-- `registered: false` rows may appear (with `reason`) so the file is a complete join table; `active`
-  mirrors `index.json` at write time. `runner.build_input` uses `registered and active`.
+- `registered: false` rows may appear (with `reason`) so the file is a complete join table.
+  Per-view activity is **not stored here** because it changes after `identity-recheck` and the
+  `segment --changed-only` repair wave; consumers read `datasets/viewset.json`. A snapshot in
+  `camera_models.json` would be stale exactly when it matters.
 - `colmap_sha256` hashes `cameras.bin` + `images.bin` so cache invalidation is content-based.
 
 **Contract test (required, §11.3):** `COLMAP model → camera_models.json → ReconstructionInput`, then
@@ -1506,8 +1544,14 @@ Total ≈ **130 MB** download, ≈ 400 MB installed `[ESTIMATE]`.
 
 | Package | Version pin | Size (wheel) | Licence |
 |---|---|---|---|
-| `torch` | `2.9.1+cu126` (what the cu126 index served on 2026-12-03; `requirements.lock.txt` is authoritative) | **2464.8 MB** (verified) | BSD-3 |
-| `torchvision` | `0.29.1+cu126` (same index) | **5.8 MB** (verified) | BSD-3 |
+| `torch` | `2.9.1+cu126` (what the cu126 index served on 2026-12-03; `requirements-lock.txt` is authoritative) | **2464.8 MB** (verified) | BSD-3 |
+| `torchvision` | `0.24.1+cu126` (same index) | **8.8 MB** (installed 2026-12-04) | BSD-3 |
+
+> **Pin correction (iteration 1b, developer).** `torchvision 0.29.1+cu126` **requires `torch>=2.14.0`**,
+> so it cannot be paired with `torch==2.9.1`: pip reports *"Cannot install torch==2.9.1 and
+> torchvision==0.29.1+cu126 because these package versions have conflicting dependencies"*. The cu126
+> index resolves the compatible pair to **torchvision 0.24.1+cu126**, which is what is installed and
+> verified (`torch.cuda.is_available() == True`). `requirements-lock.txt` (`pip freeze`) is authoritative.
 
 CPU-only installs use `torch==2.9.1` from PyPI (120.9 MB, verified) and still satisfy the extra.
 Installed footprint ≈ 5–6 GB `[ESTIMATE]` (CUDA DLLs unpack large).
@@ -1532,7 +1576,7 @@ Installed footprint ≈ 5–6 GB `[ESTIMATE]` (CUDA DLLs unpack large).
 | `nerfview` | optional | Apache-2.0 | viewer |
 
 Reference implementation `graphdeco-inria/gaussian-splatting` is **non-commercial** research code; the
-thesis implementation must be audited before reuse (researcher's `docs/research/thesis_3dgs_audit.md`).
+thesis implementation must be audited before reuse (see the separate thesis audit).
 
 ### 9.5 `[dev]`
 
@@ -1581,7 +1625,7 @@ examples below use `.venv` in the repository root; adjust the paths if you keep 
 ```powershell
 .\.venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 .\.venv\Scripts\pip check
-.\.venv\Scripts\pip freeze > requirements.lock.txt
+.\.venv\Scripts\pip freeze > requirements-lock.txt
 .\.venv\Scripts\pip install -e ".[ai]"
 .\.venv\Scripts\pip install sam2 @ git+https://github.com/facebookresearch/sam2.git
 .\.venv\Scripts\pip install -e ".[dev]"
@@ -1589,22 +1633,25 @@ examples below use `.venv` in the repository root; adjust the paths if you keep 
 ```
 
 Let the index choose the pair (at the time of writing it serves `torch 2.9.1+cu126` and
-`torchvision 0.29.1+cu126` for cp312/cp313 — both wheel sizes verified, 2464.8 MB and 5.8 MB — but the
-index owner guarantees the compatibility, not this document). `requirements.lock.txt` is the pin that
-matters and is what `metadata.json` records.
+`torchvision 0.24.1+cu126` for cp312/cp313 — the compat pair for torch 2.9.1; `torchvision 0.29.x`
+requires `torch>=2.14` and is rejected by pip — and the index owner guarantees the compatibility, not
+this document). `requirements-lock.txt` is the pin that matters and is what `metadata.json` records.
 
 Expected: `2.9.1+cu126 True NVIDIA GeForce GTX 1650 SUPER`. If `False`, the wheel is CPU-only or the
 driver is too old — do not proceed to GPU stages.
 
-### 10.4 Step 3 — COLMAP 4.2.1 (download 395.5 MB)
+### 10.4 Step 3 - COLMAP 4.2.1 (download 395.5 MB)
+
+Binaries live in **`tools/`** (gitignored), not `third_party/`. `obj3d doctor` searches
+`cameras.binaries.colmap` → `tools/colmap/**/colmap.exe` → `PATH`, so either location works.
 
 ```powershell
-New-Item -ItemType Directory -Force third_party\colmap | Out-Null
+New-Item -ItemType Directory -Force tools\colmap | Out-Null
 Invoke-WebRequest -Uri https://github.com/colmap/colmap/releases/download/4.2.1/colmap-x64-windows-cuda.zip `
-    -OutFile third_party\colmap\colmap-4.2.1-cuda.zip
-Expand-Archive third_party\colmap\colmap-4.2.1-cuda.zip -DestinationPath third_party\colmap\4.2.1 -Force
-Get-ChildItem -Recurse third_party\colmap\4.2.1 -Filter colmap.exe | Select-Object FullName
-& (Get-ChildItem -Recurse third_party\colmap\4.2.1 -Filter colmap.exe | Select-Object -First 1).FullName -h
+    -OutFile tools\colmap\colmap-4.2.1-cuda.zip
+Expand-Archive tools\colmap\colmap-4.2.1-cuda.zip -DestinationPath tools\colmap -Force
+Get-ChildItem -Recurse tools\colmap -Filter colmap.exe | Select-Object FullName
+& (Get-ChildItem -Recurse tools\colmap -Filter colmap.exe | Select-Object -First 1).FullName -h
 ```
 
 Then in `configs/local.yaml` (gitignored):
@@ -1612,7 +1659,7 @@ Then in `configs/local.yaml` (gitignored):
 ```yaml
 cameras:
   binaries:
-    colmap: third_party/colmap/4.2.1/colmap.exe
+    colmap: tools/colmap/bin/colmap.exe
 paths:
   weights: weights
 ```
@@ -1765,7 +1812,7 @@ The mesh is not ground truth for quality claims — only for plumbing and alignm
 | 5 | **Texturing quality** — `colmap mesh_texturer` vs OpenMVS `TextureMesh` | untextured output fails acceptance | P1 ships COLMAP `mesh_texturer`; keep OpenMVS as a benchmarked alternative, not a dependency (AGPL, VC++ redist, CUDA toolkit) | developer/recon |
 | 6 | **Python 3.15 is a dead end** (no `pycolmap`/`onnxruntime`/`open3d` wheels) | every stage would fail at import | Pin 3.12 venv before any code is written; `requires-python = ">=3.12,<3.14"` | orchestrator (approve 25.7 MB install) |
 | 7 | **Windows path/quoting hazards** (spaces, 260-char limit, COLMAP arg parsing) | silent failures in `subprocess` | Always pass `list[str]` args, absolute paths, `creationflags=CREATE_NO_WINDOW`, short `work/` dirs; a unit test runs COLMAP on a path containing a space | developer |
-| 8 | **Licences**: `ultralytics` AGPL-3.0, DepthAnything Base/Large CC-BY-NC-4.0, reference 3DGS non-commercial, **Hunyuan3D-2.1 territorial exclusion** (F12) | a thesis may be published; contamination is irreversible. The Tencent Hunyuan Community Licence **"does not apply in the European Union, United Kingdom and South Korea"** (`LICENSE:2-4`, quoted in `orchestration/HARDWARE.md` §4 and `docs/research/methods_comparison.md`) — that is a territorial ban, not merely "non-commercial" | Keep AGPL/NC/territory-restricted code in optional extras, never in the default path; **check the territory clause before any Hunyuan3D download**; record the licence of every weight in `metadata.json` | orchestrator |
+| 8 | **Licences**: `ultralytics` AGPL-3.0, DepthAnything Base/Large CC-BY-NC-4.0, reference 3DGS non-commercial, **Hunyuan3D-2.1 territorial exclusion** (F12) | a thesis may be published; contamination is irreversible. The Tencent Hunyuan Community Licence **"does not apply in the European Union, United Kingdom and South Korea"** (`LICENSE:2-4`, quoted in the licence audit) — that is a territorial ban, not merely "non-commercial" | Keep AGPL/NC/territory-restricted code in optional extras, never in the default path; **check the territory clause before any Hunyuan3D download**; record the licence of every weight in `metadata.json` | orchestrator |
 | 9 | **GLB/OBJ scale and orientation** (COLMAP units are arbitrary) | a viewer shows a 0.01 m object or a 3 km one, and a fixed `-90° X` tips a car onto its side; "real-world-consistent" is an acceptance criterion | **Orientation resolved by ADR-004** (F10): estimate up from the sparse cloud, apply only above `up_confidence_min` 0.6, and report `metadata.up` honestly. **Scale stays open**: `export.apply_scale: auto` plus an explicit `scale: unscaled` flag when no metric prior exists; never silently claim metres | developer |
 | 10 | **Object partially out of frame / occluded / absent** | silhouette evidence is one-sided, meshes get holes, and "not in this photo" has no representation | Keep partial/occluded views with `mask_state` set; exclude occluded views from photometric scoring only; **`ABSENT` views are deactivated with `drop_reason: "no_mask"` and never reach a backend** (F5); report counts in `masks.json` | developer |
 | 11 | **Determinism**: RANSAC, thread counts, cuDNN | benchmarks must compare like with like | Fixed `seed`, fixed thread counts in profiles, `torch.use_deterministic_algorithms(True)` where it does not break COLMAP; record versions in every `stats.json` | benchmark |

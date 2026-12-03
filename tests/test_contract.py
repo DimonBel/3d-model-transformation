@@ -76,7 +76,72 @@ def _input(views: tuple[View, ...], tmp_path: Path) -> ReconstructionInput:
 
 
 def test_contract_version() -> None:
-    assert CONTRACT_VERSION == "1.1.0"
+    assert CONTRACT_VERSION == "1.2.0"
+
+
+def test_sparse_model_dir_is_optional_and_accepted(tmp_path) -> None:
+    """Contract 1.2.0: the COLMAP model directory is optional and read-only."""
+    base = _input((_view(0),), tmp_path)
+    assert base.sparse_model_dir is None  # default keeps 1.1.0 backends working
+
+    survey = tmp_path / "sparse" / "0"
+    survey.mkdir(parents=True)
+    with_path = ReconstructionInput(
+        dataset=base.dataset,
+        image_dir=base.image_dir,
+        mask_dir=base.mask_dir,
+        views=base.views,
+        cameras=base.cameras,
+        extrinsic_convention=ExtrinsicConvention.WORLD_TO_CAM,
+        scale=ScaleStatus.UNSCALED,
+        metres_per_unit=1.0,
+        work_dir=base.work_dir,
+        config={},
+        sparse_model_dir=survey,
+    )
+    assert with_path.sparse_model_dir == survey
+    # nothing else changed by adding the field
+    assert with_path.num_views == base.num_views
+
+
+def test_auxiliary_paths_are_validated_but_optional(tmp_path) -> None:
+    mesh = tmp_path / "mesh.ply"
+    mesh.write_bytes(b"ply")
+    obj = tmp_path / "textured.obj"
+    obj.write_bytes(b"o object")
+
+    ok = ReconstructionResult(
+        backend="fake", backend_version="0", success=True,
+        stats=ReconstructionStats(num_faces=1), mesh_path=mesh, auxiliary_paths=(obj,),
+    )
+    ok.validate()
+
+    missing = ReconstructionResult(
+        backend="fake", backend_version="0", success=True,
+        stats=ReconstructionStats(num_faces=1), mesh_path=mesh,
+        auxiliary_paths=(tmp_path / "nope.obj",),
+    )
+    with pytest.raises(ValueError, match="missing or empty"):
+        missing.validate()
+
+
+def test_backend_registry_discovers_photogrammetry() -> None:
+    """The CLI/runner must find the backend after importing the package (request §2.2)."""
+    from obj3d.reconstruction import available_backends, load_backends
+
+    load_backends()
+    registry = available_backends()
+    assert "photogrammetry" in registry
+    ok, reason = registry["photogrammetry"]
+    assert isinstance(ok, bool) and isinstance(reason, str)
+    # and the strict accessor resolves it (or reports *why* it cannot run here)
+    from obj3d.reconstruction import BackendUnavailable, get_backend
+
+    if ok:
+        assert get_backend("photogrammetry").name == "photogrammetry"
+    else:  # pragma: no cover - depends on the machine
+        with pytest.raises(BackendUnavailable, match="unavailable"):
+            get_backend("photogrammetry")
 
 
 def test_camera_centre_matches_world_to_camera_convention() -> None:
@@ -196,9 +261,11 @@ def test_result_validation_rejects_success_without_geometry(tmp_path) -> None:
 
 
 def test_registry_roundtrip_requires_a_real_backend(tmp_path) -> None:
-    assert available_backends() == {}  # no backends ship with this build
+    from obj3d.reconstruction import base
+
+    baseline = set(base.available_backends())  # backends may exist (recon-specialist)
     with pytest.raises(BackendUnavailable, match="unknown reconstruction backend"):
-        get_backend("photogrammetry")
+        get_backend("does-not-exist")
 
     @register_backend
     class Fake:
@@ -213,6 +280,10 @@ def test_registry_roundtrip_requires_a_real_backend(tmp_path) -> None:
         def run(self, inp):  # pragma: no cover - never called
             raise AssertionError
 
-    assert available_backends() == {"fake": (False, "not installed")}
-    with pytest.raises(BackendUnavailable, match="backend 'fake' unavailable"):
-        get_backend("fake")
+    try:
+        assert base.available_backends()["fake"] == (False, "not installed")
+        with pytest.raises(BackendUnavailable, match="backend 'fake' unavailable"):
+            get_backend("fake")
+    finally:  # keep the global registry clean for other tests
+        base._REGISTRY.pop("fake", None)
+    assert set(base.available_backends()) == baseline

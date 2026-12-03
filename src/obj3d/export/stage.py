@@ -315,7 +315,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                     "mean_reproj_err_px": report.get("mean_reproj_err_px"),
                 }
 
-            code_commit, code_commit_error = _git_commit()
+            code_commit, code_commit_error, code_commit_repository = _git_commit()
             method = {
                 "backend": "external_mesh" if source_kind == "external_mesh" else "photogrammetry",
                 "backend_version": None,
@@ -326,6 +326,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 "config_hash": ctx.config_hash,
                 "code_commit": code_commit,
                 "code_commit_source": "git rev-parse --short=12 HEAD in the pipeline checkout",
+                "code_commit_repository": code_commit_repository,
                 "code_commit_error": code_commit_error,
             }
             units = {
@@ -504,18 +505,19 @@ def _pipeline_runtime(
     return (round(sum(per_stage.values()), 3) if per_stage else None), per_stage
 
 
-def _git_commit(root: Path | None = None) -> tuple[str | None, str | None]:
-    """Return ``(commit, error)`` for the checkout that contains this package.
+def _git_commit(root: Path | None = None) -> tuple[str | None, str | None, str | None]:
+    """Return ``(commit, error, repository)`` for the checkout that contains this package.
 
     Never points at an unrelated parent repository: the package directory must be a git
     top-level (not merely nested somewhere) and must carry the project's ``pyproject.toml``.
-    When git is unavailable the caller records ``null`` plus the reason.
+    The repository name is recorded too, so a private checkouts commit can never masquerade as
+    the public pipeline. When git is unavailable the caller records ``null`` plus the reason.
     """
     import subprocess
 
     repo_root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
     if not (repo_root / "pyproject.toml").is_file():
-        return None, f"not a source checkout: {repo_root / 'pyproject.toml'} is missing"
+        return None, f"not a source checkout: {repo_root / 'pyproject.toml'} is missing", None
     try:
         top = subprocess.run(
             ["git", "-C", str(repo_root), "rev-parse", "--show-toplevel"],
@@ -524,10 +526,10 @@ def _git_commit(root: Path | None = None) -> tuple[str | None, str | None]:
             timeout=5,
         )
         if top.returncode != 0:
-            return None, (top.stderr or "git rev-parse --show-toplevel failed").strip()
+            return None, (top.stderr or "git rev-parse --show-toplevel failed").strip(), None
         toplevel = Path(top.stdout.strip()).resolve()
         if toplevel != repo_root.resolve():
-            return None, f"package is not at the git root: {toplevel}"
+            return None, f"package is not at the git root: {toplevel}", None
         rev = subprocess.run(
             ["git", "-C", str(repo_root), "rev-parse", "--short=12", "HEAD"],
             capture_output=True,
@@ -535,10 +537,12 @@ def _git_commit(root: Path | None = None) -> tuple[str | None, str | None]:
             timeout=5,
         )
         if rev.returncode != 0:
-            return None, (rev.stderr or "git rev-parse HEAD failed").strip()
+            return None, (rev.stderr or "git rev-parse HEAD failed").strip(), None
         commit = rev.stdout.strip()
-        return (commit, None) if commit else (None, "git rev-parse HEAD returned nothing")
+        if not commit:
+            return None, "git rev-parse HEAD returned nothing", toplevel.name
+        return commit, None, toplevel.name
     except FileNotFoundError:
-        return None, "git executable not found"
+        return None, "git executable not found", None
     except Exception as exc:  # pragma: no cover - defensive
-        return None, f"{type(exc).__name__}: {exc}"
+        return None, f"{type(exc).__name__}: {exc}", None
