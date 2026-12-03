@@ -72,6 +72,51 @@ def _attempt(
     return runner.run(names, single_camera=single_camera)
 
 
+def decide_single_camera(
+    *,
+    mode: str,
+    manifest_by_name: dict[str, dict[str, Any]],
+    names: list[str],
+    sizes: set[tuple[int, int]],
+) -> tuple[bool, dict[str, Any]]:
+    """Decide COLMAP's SINGLE vs PER_IMAGE camera mode, including the EXIF focal length.
+
+    ``auto`` requires one image size **and** one ``(make, model, focal)`` signature **and** a
+    focal value for every view. A zoom series (same body/model, different focal length) or a set
+    with missing focal EXIF is therefore per-image instead of being forced to one wrong K (review
+    F7). The decision and its reason are recorded in ``cameras/report.json``.
+    """
+    if mode in ("true", "single", "yes"):
+        return True, {"mode": mode, "value": True, "reason": "explicitly enabled in config"}
+    if mode in ("false", "per_image", "no"):
+        return False, {"mode": mode, "value": False, "reason": "explicitly disabled in config"}
+
+    from .colmap import exif_signature, focal_value
+
+    signatures = exif_signature(manifest_by_name, names)
+    focals = {name: focal_value(manifest_by_name.get(name)) for name in names}
+    missing = sorted(name for name, value in focals.items() if value is None)
+    distinct_focals = sorted({value for value in focals.values() if value is not None})
+    if len(sizes) != 1:
+        reason = f"{len(sizes)} distinct image sizes"
+    elif len(signatures) != 1:
+        reason = f"{len(signatures)} distinct EXIF (make, model, focal) signatures"
+    elif missing:
+        reason = f"EXIF focal length absent for {len(missing)} view(s); cannot confirm one lens"
+    else:
+        reason = "one image size and one EXIF (make, model, focal) signature"
+    single = len(sizes) == 1 and len(signatures) == 1 and not missing
+    return single, {
+        "mode": mode,
+        "value": single,
+        "reason": reason,
+        "image_size_count": len(sizes),
+        "signature_count": len(signatures),
+        "distinct_focals": distinct_focals,
+        "focal_missing": missing,
+    }
+
+
 def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     section = dict(ctx.section(STAGE))
     index = ctx.load_index()
@@ -85,16 +130,10 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     if not names:
         raise StageError("no views to register (index is empty)")
     single_mode = str(section.get("single_camera", "auto")).lower()
-    if single_mode in ("true", "single", "yes"):
-        single_camera = True
-    elif single_mode in ("false", "per_image", "no"):
-        single_camera = False
-    else:
-        from .colmap import exif_signature
-
-        signatures = exif_signature(manifest_by_name, names)
-        sizes = {(index.by_name(n).width, index.by_name(n).height) for n in names if index.by_name(n)}
-        single_camera = len(sizes) == 1 and len(signatures) == 1
+    sizes = {(index.by_name(n).width, index.by_name(n).height) for n in names if index.by_name(n)}
+    single_camera, single_info = decide_single_camera(
+        mode=single_mode, manifest_by_name=manifest_by_name, names=names, sizes=sizes
+    )
 
     workspace = ctx.ensure("cameras", "work")
     meter = Meter().start()
@@ -188,6 +227,7 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     )
     report["attempts"] = attempts
     report["fallback_used"] = fallback_used
+    report["single_camera"] = single_info
     report_path = atomic_write_json(ctx.out("cameras", "report.json"), report)
 
     # unregistered views: honest failure, deactivated downstream (never a fabricated pose)
@@ -217,6 +257,10 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
             "n_points3d": report["counts"]["points3d"],
             "components": report["structure"]["components"]["count"],
             "fallback_used": fallback_used,
+            "reused": bool(result.applied.get("reused_existing_model", False)),
+            "reused_s": result.timings.get("reused_s"),
+            "single_camera": single_camera,
+            "single_camera_reason": single_info["reason"],
             "deactivated": deactivated,
             "features_s": result.timings.get("features_s"),
             "matching_s": result.timings.get("matching_s"),

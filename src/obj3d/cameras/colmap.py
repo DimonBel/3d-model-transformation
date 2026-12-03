@@ -66,12 +66,32 @@ def _apply(obj: Any, values: dict[str, Any], applied: dict[str, Any]) -> list[st
     return skipped
 
 
+def focal_value(manifest_row: dict[str, Any] | None) -> float | None:
+    """EXIF focal length in a model-invariant unit, or ``None`` when absent.
+
+    ``focal_length_35mm`` is lens-equivalent and preferred; a physical ``focal_length_mm`` is next;
+    the pixel prior (``focal_prior_px``) is the last resort. Two zoom settings differ here even
+    when ``(make, model)`` and image size are identical (review F7).
+    """
+    exif = (manifest_row or {}).get("exif") or {}
+    for key in ("focal_length_35mm", "focal_length_mm", "focal_prior_px"):
+        value = exif.get(key)
+        if value is None:
+            continue
+        try:
+            return round(float(value), 3)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def exif_signature(manifest_by_name: dict[str, dict[str, Any]], names: list[str]) -> set[tuple]:
-    """(make, model) signatures for the given views, from the ingest manifest."""
+    """(make, model, focal) signatures for the given views, from the ingest manifest."""
     signatures = set()
     for name in names:
-        exif = (manifest_by_name.get(name) or {}).get("exif") or {}
-        signatures.add((exif.get("make"), exif.get("model")))
+        row = manifest_by_name.get(name) or {}
+        exif = row.get("exif") or {}
+        signatures.add((exif.get("make"), exif.get("model"), focal_value(row)))
     return signatures
 
 

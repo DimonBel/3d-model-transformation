@@ -422,3 +422,53 @@ def test_report_quotes_registration_and_error() -> None:
     assert report["reprojection"]["mean_reproj_err_px"] == 0.5
     assert report["structure"]["components"]["count"] == 1
     assert report["unregistered"][0]["image_name"] == "c.jpg"
+
+
+def test_single_camera_auto_splits_a_zoom_series_by_exif_focal() -> None:
+    """F7: same body/model and image size but two focal lengths -> two cameras, not one."""
+    from obj3d.cameras.stage import decide_single_camera
+
+    names = ["wide.jpg", "tele.jpg"]
+    manifest = {
+        "wide.jpg": {"exif": {"make": "Canon", "model": "EOS", "focal_length_35mm": 35.0}},
+        "tele.jpg": {"exif": {"make": "Canon", "model": "EOS", "focal_length_35mm": 70.0}},
+    }
+    single, info = decide_single_camera(
+        mode="auto", manifest_by_name=manifest, names=names, sizes={(6000, 4000)}
+    )
+    assert single is False
+    assert info["signature_count"] == 2
+    assert info["distinct_focals"] == [35.0, 70.0]
+    assert "signatures" in info["reason"]
+
+
+def test_single_camera_auto_requires_a_known_focal() -> None:
+    """F7: when the focal length is absent the lens is unknown -> do not force one camera."""
+    from obj3d.cameras.stage import decide_single_camera
+
+    names = ["a.jpg", "b.jpg"]
+    manifest = {
+        "a.jpg": {"exif": {"make": "Canon", "model": "EOS"}},
+        "b.jpg": {"exif": {"make": "Canon", "model": "EOS"}},
+    }
+    single, info = decide_single_camera(
+        mode="auto", manifest_by_name=manifest, names=names, sizes={(6000, 4000)}
+    )
+    assert single is False
+    assert info["focal_missing"] == names
+    assert "absent" in info["reason"]
+
+
+def test_single_camera_auto_accepts_one_body_and_one_focal() -> None:
+    from obj3d.cameras.stage import decide_single_camera
+
+    names = ["a.jpg", "b.jpg"]
+    manifest = {
+        name: {"exif": {"make": "Canon", "model": "EOS", "focal_length_35mm": 35.0}}
+        for name in names
+    }
+    single, info = decide_single_camera(
+        mode="auto", manifest_by_name=manifest, names=names, sizes={(6000, 4000)}
+    )
+    assert single is True
+    assert info["value"] is True
