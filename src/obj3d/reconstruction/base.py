@@ -1,9 +1,15 @@
 """obj3d.reconstruction.base — the frozen reconstruction-backend contract.
 
-Owner: developer (AGENTS.md §3). Frozen 2026-12-03; contract version 1.1.0.
+Owner: developer. Frozen 2026-12-03; contract version 1.2.0.
 1.1.0 = iteration-0 fix pass after review: MaskState.ABSENT, canonical-mask and
 consumer-copy rules (F3/F5), ABSENT views forbidden here (F5), the result->export
 mapping (F1), and up-axis ownership moved to export (F10).
+1.2.0 = 2026-12-04, requested by the reconstruction specialist
+(requested by the reconstruction specialist): adds
+``ReconstructionInput.sparse_model_dir`` (COLMAP dense stereo cannot pick source
+images or depth ranges without shared 3D tracks) and
+``ReconstructionResult.auxiliary_paths`` (OBJ/MTL and similar artefacts the
+runner may copy verbatim). Both are optional, so 1.1.0 backends keep working.
 
 COORDINATE AND UNIT CONVENTIONS (normative)
 -------------------------------------------
@@ -55,11 +61,20 @@ sparse cloud and applies it only above a confidence threshold (ADR-004, F10).
 A backend may resize images internally, provided the mapping is recorded in
 ``ReconstructionResult.metadata['internal_resize']``.
 
+Sparse model (contract 1.2.0): ``sparse_model_dir`` points at the COLMAP sparse
+model produced by the cameras stage (``cameras.bin``/``images.bin``/
+``points3D.bin`` or the ``.txt`` equivalents). It is **read-only**. It exists
+because COLMAP's dense stereo needs shared 3D tracks to pick source images and
+depth ranges; without it PatchMatch writes no depth maps. ``None`` means the
+stage produced no sparse model, and the backend must fall back to its own seed
+geometry **and say so** in ``warnings`` + ``metadata['sparse_source']`` — never
+pretend it used SfM points it did not receive.
+
 BACKEND OBLIGATIONS
 -------------------
 1. Read only the files referenced by the input; write only inside
-   ``input.work_dir`` and to the paths reported in the result. ``image_dir`` and
-   ``mask_dir`` are read-only.
+   ``input.work_dir`` and to the paths reported in the result. ``image_dir``,
+   ``mask_dir`` and ``sparse_model_dir`` are read-only.
 2. ``input.views`` contains only CLEAN / PARTIAL / OCCLUDED views. ABSENT views
    (object not in the frame) are removed by ``preprocess`` before this contract
    and must never appear. Ignore OCCLUDED views for photometric scoring; they
@@ -88,6 +103,10 @@ The backend never decides what is exported. The runner and the stages do:
                              object_points.ply into isolated_mesh.ply;
                              meshing there is developer-owned, not the backend's)
 
+``result.auxiliary_paths`` (OBJ/MTL, previews, per-command logs) are copied
+verbatim by the runner so the artefacts survive, but they are **never** an export
+input: only the paths above feed ``export``.
+
 Export asserts that provenance and refuses to write ``final/`` when the resolved
 geometry input is not the isolated artefact while isolation is enabled.
 """
@@ -102,7 +121,7 @@ from typing import Any, ClassVar, Mapping, Protocol, Sequence, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"
 
 Float3 = NDArray[np.float64]
 Float33 = NDArray[np.float64]
@@ -236,6 +255,7 @@ class ReconstructionInput:
     metres_per_unit: float
     work_dir: Path                          # backend scratch, inside output/reconstructions/<backend>/
     config: Mapping[str, Any]               # resolved `reconstruction:` subtree for this backend
+    sparse_model_dir: Path | None = None    # stage-5 COLMAP model (cameras/images/points3D, .bin|.txt)
     seed: int = 0
     contract_version: str = CONTRACT_VERSION
 
@@ -312,6 +332,7 @@ class ReconstructionResult:
     point_cloud_path: Path | None = None     # .ply or COLMAP .bin, pre-isolation
     mesh_path: Path | None = None            # .ply or .obj, pre-isolation
     texture_paths: tuple[Path, ...] = ()     # base-colour maps, same order as materials
+    auxiliary_paths: tuple[Path, ...] = ()   # OBJ/MTL, previews, logs: copied, never an export input
     gaussians_path: Path | None = None       # .ply with gaussian attributes, P3 only
     cameras_path: Path | None = None         # refined model, COLMAP text/binary or .json
     contract_version: str = CONTRACT_VERSION
@@ -324,7 +345,7 @@ class ReconstructionResult:
                 f"runner speaks {CONTRACT_VERSION}"
             )
         artefacts = [p for p in (self.point_cloud_path, self.mesh_path, self.gaussians_path) if p]
-        for path in artefacts + list(self.texture_paths):
+        for path in artefacts + list(self.texture_paths) + list(self.auxiliary_paths):
             if not path.is_file() or path.stat().st_size == 0:
                 raise ValueError(f"declared artefact missing or empty: {path}")
         if self.success and not artefacts:
