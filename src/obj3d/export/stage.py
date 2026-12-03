@@ -232,6 +232,8 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 warnings.append(
                     "up axis not applied (confidence below threshold); the GLB keeps the world frame"
                 )
+            if texture_info["count"] == 0:
+                warnings.append("mesh has no texture; output is geometry only")
             metadata = build_metadata(
                 dataset=cfg.get("run.dataset"),
                 target=cfg.get("run.target"),
@@ -305,6 +307,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
             outputs=[final_dir / name for name in (GLB_NAME, OBJ_NAME, "metadata.json", "evaluation.json", "stats.json")],
             stats=stats_payload,
             message=f"{geometry['faces']} faces, up_applied={up_info.get('applied')}",
+            warnings=list(warnings),
         )
     finally:
         if meter._thread is not None and meter._thread.is_alive():  # pragma: no cover

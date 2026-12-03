@@ -59,6 +59,18 @@ def test_export_does_not_ship_a_placeholder_texture(cube_ply, ctx_factory) -> No
     assert mesh.visual.kind != "texture"
 
 
+def test_export_warns_when_the_mesh_is_untextured(cube_ply, ctx_factory) -> None:
+    """A geometry-only GLB is allowed, but it is never a silent "textured export: ok" (D6)."""
+    ctx = ctx_factory()
+    result = _export(ctx, cube_ply)
+    warning = "mesh has no texture; output is geometry only"
+    assert result.status == "ok"
+    assert warning in result.warnings
+    metadata = json.loads((ctx.output_root / "final" / "metadata.json").read_text(encoding="utf-8"))
+    assert warning in metadata["warnings"]
+    assert metadata["texture"]["count"] == 0
+
+
 def test_export_writes_obj_triplet_with_portable_references(cube_obj, ctx_factory) -> None:
     ctx = ctx_factory()
     _export(ctx, cube_obj)

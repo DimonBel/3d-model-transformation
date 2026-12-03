@@ -97,6 +97,14 @@ def test_export_via_cli(cube_ply, tmp_path) -> None:
     assert (tmp_path / "output" / "final" / "object.glb").is_file()
 
 
+def test_export_via_cli_prints_the_untextured_warning(cube_ply, tmp_path) -> None:
+    result = runner.invoke(
+        app, ["export", "--mesh", str(cube_ply), "--output", str(tmp_path / "output")]
+    )
+    assert result.exit_code == 0, result.output
+    assert "warning: mesh has no texture; output is geometry only" in result.output
+
+
 def _write_index(output: Path, names: dict[str, str]) -> None:
     """A 3-view index whose image paths are deliberately unreadable (sentinel paths)."""
     from obj3d.io.index import Index

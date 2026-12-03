@@ -59,6 +59,7 @@ class StageResult:
     stats: dict[str, Any] = field(default_factory=dict)
     message: str = ""
     error: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:

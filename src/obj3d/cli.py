@@ -111,6 +111,8 @@ def _run_stage(stage: str, cfg: Config, ctx: RunContext) -> int:
     for path in result.outputs:
         typer.echo(f"  wrote {path.relative_to(ctx.output_root) if path.is_relative_to(ctx.output_root) else path}")
     typer.secho(f"{stage}: {result.status} — {result.message}", fg=typer.colors.GREEN)
+    for warning in result.warnings:
+        typer.secho(f"  warning: {warning}", fg=typer.colors.YELLOW)
     return EXIT_OK
 
 
