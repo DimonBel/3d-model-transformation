@@ -37,6 +37,11 @@ Expand-Archive tools\colmap.zip -DestinationPath tools\colmap -Force
 # point configs/local.yaml at tools/colmap/bin/colmap.exe
 ```
 
+`requirements-lock.txt` is a reference lock produced on Windows 10 with CPython 3.12.10 in a
+clean venv (`pip freeze`; base + `[dev]`, no torch or COLMAP). It is a known-good starting
+point, not the only supported set. The editable `obj3d` line is intentionally absent; install
+the package itself with `pip install -e ".[dev]"`.
+
 ## Use
 
 ```powershell
@@ -76,4 +81,4 @@ generated textured cube. No model weights and no network are needed.
 
 ## Licence
 
-Code: MIT. Third-party models and datasets keep their own licences.
+Code: MIT, see [`LICENSE`](LICENSE). Third-party models and datasets keep their own licences.
