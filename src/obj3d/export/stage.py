@@ -22,9 +22,20 @@ from ..contracts import StageResult
 from ..errors import ConfigError, StageError, UsageError
 from ..io.atomic import atomic_write_json, ensure_dir, read_json, replace_dir
 from ..io.index import Index
+from ..isolate.holes import mesh_quality, weld
 from ..profiling.meter import Meter
 from ..profiling.stats import build_stats, write_stats
-from .gltf import GLB_NAME, OBJ_NAME, PLY_NAME, TEXTURE_NAME, verify_glb, write_glb, write_obj, write_ply
+from .gltf import (
+    CLOSED_PLY_NAME,
+    GLB_NAME,
+    OBJ_NAME,
+    PLY_NAME,
+    TEXTURE_NAME,
+    verify_glb,
+    write_glb,
+    write_obj,
+    write_ply,
+)
 from .mesh import MeshData, centre_at_origin, load_mesh, rotate_up_to_y
 from .metadata import build_evaluation, build_metadata, file_size, mesh_bounds
 from .up import estimate_up
@@ -252,6 +263,13 @@ def _source_images(index: Index | None, names: list[str]) -> list[dict[str, Any]
     return rows
 
 
+
+def _geometry_only(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Position-welded, untextured copy of ``mesh`` for the topology verification artefact."""
+    vertices, faces, _ = weld(mesh)
+    return trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+
+
 def run(cfg: Config, ctx: RunContext) -> StageResult:
     section = dict(ctx.section(STAGE))
     meter = Meter().start()
@@ -355,6 +373,11 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 written.update({f"obj_{k}": v for k, v in obj_files.items()})
             if "ply" in formats:
                 written["ply"] = write_ply(preview, staging / PLY_NAME)
+            # Geometry-only verification artefact: a textured GLB keeps one vertex per UV/normal
+            # corner, so its is_watertight can be false although the surface is closed. This PLY
+            # is position-welded and untextured, so a reviewer can test the geometry directly.
+            closed_mesh = _geometry_only(preview)
+            written["closed_ply"] = write_ply(closed_mesh, staging / CLOSED_PLY_NAME)
 
             if glb_report is not None and not glb_report["has_uv"] and data.texture is not None:
                 raise StageError(
@@ -385,6 +408,26 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 "faces_in": data.faces_in,
                 "welding": data.welded,
             }
+            # Topology is measured on position-welded geometry, not on the textured vertex soup:
+            # UV/normal seams duplicate vertices and make trimesh's is_watertight false even for a
+            # closed surface (documented in docs/ARCHITECTURE.md; object_closed.ply is the check).
+            quality = mesh_quality(data.mesh)
+            hole_fill = dict((isolate_report or {}).get("hole_fill") or {})
+            geometry.update(
+                watertight=quality["watertight"],
+                winding_consistent=quality["winding_consistent"],
+                boundary_edges=quality["boundary_edges"],
+                nonmanifold_edges=quality["nonmanifold_edges"],
+                welded_vertices=quality["vertices"],
+                euler=quality["euler"],
+                hole_filled=bool(hole_fill.get("applied")),
+                topology_method=(
+                    "position-welded (UV/normal seams merged); object_closed.ply is the "
+                    "geometry-only verification artefact"
+                ),
+                verification_ply=CLOSED_PLY_NAME,
+            )
+            geometry["is_watertight"] = quality["watertight"]
             coverage_detail = _texture_coverage(preview, data.texture)
             texture_info = {
                 "count": 1 if data.texture is not None else 0,
@@ -485,6 +528,8 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                     "support_mean_p50": isolate_report.get("mask_support", {})
                     .get("votes_percentiles", {})
                     .get("p50"),
+                    "hole_fill": isolate_report.get("hole_fill"),
+                    "mesh_quality": isolate_report.get("mesh_quality"),
                     "report": "isolate/report.json",
                 }
                 if (isolation_check or {}).get("status") == "unverified":
@@ -506,6 +551,27 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 )
             if texture_info["count"] == 0:
                 warnings.append("mesh has no texture; output is geometry only")
+            if hole_fill.get("applied"):
+                warnings.append(
+                    f"{hole_fill.get('loops_filled')} boundary loop(s) were filled with inferred "
+                    f"surfaces ({int(hole_fill.get('faces_added') or 0)} faces); a filled hole is "
+                    "inferred, not measured"
+                )
+            mesh_info = {
+                "quality": quality,
+                "hole_fill": hole_fill or {"enabled": False, "applied": False, "inferred": True},
+                "verification_artefact": {
+                    "path": CLOSED_PLY_NAME,
+                    "format": "ply",
+                    "texture": False,
+                    "welded": "position",
+                    "watertight": quality["watertight"],
+                    "note": (
+                        "geometry only; UV/normal seams are merged so topology can be tested "
+                        "independently of the textured GLB"
+                    ),
+                },
+            }
             metadata = build_metadata(
                 dataset=cfg.get("run.dataset"),
                 target=cfg.get("run.target"),
@@ -520,6 +586,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 isolation=isolation_summary,
                 versions=ctx.versions(),
                 warnings=warnings,
+                mesh=mesh_info,
             )
             metadata["export"] = {
                 "formats": formats,
@@ -576,7 +643,18 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
         return StageResult(
             stage=STAGE,
             status="ok",
-            outputs=[final_dir / name for name in (GLB_NAME, OBJ_NAME, "metadata.json", "evaluation.json", "stats.json")],
+            outputs=[
+                final_dir / name
+                for name in (
+                    GLB_NAME,
+                    OBJ_NAME,
+                    PLY_NAME,
+                    CLOSED_PLY_NAME,
+                    "metadata.json",
+                    "evaluation.json",
+                    "stats.json",
+                )
+            ],
             stats=stats_payload,
             message=f"{geometry['faces']} faces, up_applied={up_info.get('applied')}",
             warnings=list(warnings),

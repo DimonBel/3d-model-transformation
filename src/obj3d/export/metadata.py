@@ -32,6 +32,7 @@ def build_metadata(
     isolation: Mapping[str, Any] | None,
     versions: Mapping[str, str],
     warnings: Sequence[str],
+    mesh: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
@@ -42,6 +43,7 @@ def build_metadata(
         "units": dict(units),
         "up": dict(up),
         "geometry": dict(geometry),
+        "mesh": dict(mesh) if mesh else None,
         "texture": dict(texture),
         "bounds": dict(bounds),
         "cameras": dict(cameras) if cameras else None,

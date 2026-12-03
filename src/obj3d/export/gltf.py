@@ -22,6 +22,7 @@ MTL_NAME = "object.mtl"
 OBJ_NAME = "object.obj"
 GLB_NAME = "object.glb"
 PLY_NAME = "object.ply"
+CLOSED_PLY_NAME = "object_closed.ply"
 TEXTURE_NAME = "object_texture_0.png"
 
 

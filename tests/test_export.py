@@ -472,3 +472,43 @@ def test_texture_coverage_reports_nondegenerate_faces_not_only_vertices() -> Non
     assert detail["nondegenerate_uv_face_fraction"] == pytest.approx(0.5, abs=1e-4)
     assert detail["atlas_utilisation"] is not None
     assert "proxy" in detail["method"]
+
+
+def test_object_closed_ply_is_the_geometry_only_verification_artefact(cube_obj, ctx_factory) -> None:
+    """A textured GLB can report is_watertight=false at UV seams; object_closed.ply is the check."""
+    ctx = ctx_factory()
+    _export(ctx, cube_obj)
+    final = ctx.output_root / "final"
+    closed = final / "object_closed.ply"
+    assert closed.is_file() and closed.stat().st_size > 0
+
+    loaded = trimesh.load(str(closed), force="mesh", process=False)
+    assert loaded.visual.kind != "texture"
+    assert loaded.is_watertight is True
+    assert len(loaded.faces) == 12
+
+    metadata = json.loads((final / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["geometry"]["verification_ply"] == "object_closed.ply"
+    assert metadata["geometry"]["watertight"] is True
+    assert metadata["geometry"]["is_watertight"] is True
+    assert metadata["geometry"]["boundary_edges"] == 0
+    assert metadata["mesh"]["verification_artefact"]["path"] == "object_closed.ply"
+    assert metadata["mesh"]["quality"]["watertight"] is True
+    assert metadata["mesh"]["hole_fill"]["applied"] is False
+
+
+def test_geometry_only_welds_uv_and_normal_seams() -> None:
+    from obj3d.export.stage import _geometry_only
+
+    box = trimesh.creation.box()
+    positions = np.asarray(box.vertices)[np.asarray(box.faces)].reshape(-1, 3)
+    soup = trimesh.Trimesh(
+        vertices=positions,
+        faces=np.arange(len(positions)).reshape(-1, 3),
+        process=False,
+    )
+    assert soup.is_watertight is False  # every triangle owns its vertices
+    welded = _geometry_only(soup)
+    assert welded.is_watertight is True
+    assert len(welded.faces) == len(box.faces)
+    assert len(welded.vertices) == len(box.vertices)
