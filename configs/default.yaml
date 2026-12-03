@@ -68,6 +68,8 @@ identity:
     min_track_overlap: 3
     min_mask_agreement: 0.5
     min_box_agreement: 0.5          # projected_ratio gate (same idea as mask agreement)
+    propagate: true                 # transitive over accepted views' tracks (a 360 orbit needs it)
+    max_rounds: 6
     rerun_segment_on_change: true
 
 segment:
@@ -111,6 +113,10 @@ cameras:
   single_camera: auto               # auto|true|false (auto: same EXIF make/model + size)
   matcher: exhaustive               # exhaustive|sequential
   sequential_overlap: 10
+  quadratic_overlap: true           # sequential: also match i to i+-overlap^2 (long sequences)
+  loop_detection: false             # needs a COLMAP vocab tree; off = no long-range loop pairs
+  vocab_tree_path: null
+  loop_detection_period: 10
   guided_matching: true
   max_num_matches: 32768
   feature:
@@ -187,6 +193,10 @@ isolate:
   components:
     min_faces: 500
     min_support: 0.5                # mean mask support (1.0 = in every mask view)
+  hole_fill:
+    enabled: false                  # fills open boundary loops with inferred geometry
+    max_hole_edges: 5000            # skip a loop larger than this (kept open and reported)
+    max_holes: 64
   up:
     enabled: true
     agreement_min: 0.8
