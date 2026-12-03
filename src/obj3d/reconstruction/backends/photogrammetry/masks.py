@@ -185,13 +185,14 @@ def prepare_undistorted_masks(
 
     mean_in = float(np.mean(ratios_in)) if ratios_in else 0.0
     mean_out = float(np.mean(ratios_out)) if ratios_out else 0.0
-    # Area is scale-invariant under undistortion; a large deviation means the
-    # mask landed on the wrong grid or the polarity flipped.
-    polarity_verified = abs(mean_out - mean_in) <= max(0.05, 0.25 * mean_in)
-    if not polarity_verified:
+    # Area is scale-invariant under undistortion, so this only catches a wrong grid/scale. It
+    # cannot detect an inverted mask (inversion preserves area), which is why ``polarity_verified``
+    # is deliberately left False here: only the post-fusion point-vs-mask gate may set it.
+    area_consistent = abs(mean_out - mean_in) <= max(0.05, 0.25 * mean_in)
+    if not area_consistent:
         warnings.append(
-            f"mask polarity check: source white fraction {mean_in:.3%} vs undistorted "
-            f"{mean_out:.3%}; verify masks.polarity on this build"
+            f"mask undistortion area check: source white fraction {mean_in:.3%} vs undistorted "
+            f"{mean_out:.3%}; verify the mask grid"
         )
 
     first = read_mask(dense_mask_dir / "images" / mask_names[inp.views[0].view_id])
@@ -199,7 +200,10 @@ def prepare_undistorted_masks(
         "method": "colmap_image_undistorter_same_model",
         "source": "canonical masks (255=object) remapped by COLMAP 4.2.1",
         "size": [int(first.shape[1]), int(first.shape[0])],
-        "polarity_verified": bool(polarity_verified),
+        # Set to True by the backend only after the post-fusion fused-point/mask smoke gate.
+        "polarity_verified": False,
+        "polarity_gate": "post-fusion fused-point smoke ratio (backend)",
+        "area_consistent": bool(area_consistent),
         "polarity": "white=keep, black=ignore (verified in mvs/fusion.cc)",
         "threshold": threshold,
         "dilate_px": dilate_px,
@@ -217,6 +221,32 @@ def prepare_undistorted_masks(
         metadata=metadata,
         warnings=warnings,
     )
+
+
+def mask_smoke_gate(
+    ratio: float | None,
+    *,
+    min_ratio: float,
+    fused_ply: Path,
+    fusion_mask_dir: Path | str | None,
+    mask_dir: Path | str | None,
+) -> dict[str, object]:
+    """Hard post-fusion polarity/alignment gate.
+
+    An inverted mask keeps its area, so only the fused points' relationship to the object masks
+    reveals it. Below ``min_ratio`` this raises with every path needed to diagnose the run; a
+    ``None`` ratio (the test could not run) is recorded but not treated as a pass.
+    """
+    if ratio is None:
+        return {"passed": None, "ratio": None, "min_ratio": min_ratio}
+    ratio = float(ratio)
+    if ratio < float(min_ratio):
+        raise ReconstructionError(
+            f"mask smoke test failed: only {ratio:.1%} of fused points project inside the object "
+            f"masks (< {min_ratio:.0%}); this usually means inverted mask polarity. Fused cloud: "
+            f"{fused_ply}. Consumer masks: {fusion_mask_dir}. Canonical masks: {mask_dir}."
+        )
+    return {"passed": True, "ratio": round(ratio, 6), "min_ratio": float(min_ratio)}
 
 
 def fused_points_inside_masks(

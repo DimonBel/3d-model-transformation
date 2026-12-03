@@ -45,6 +45,7 @@ from .dense import DenseResult, run_dense
 from .io_utils import ply_counts, read_ply_vertices
 from .masks import (
     fused_points_inside_masks,
+    mask_smoke_gate,
     prepare_undistorted_masks,
     read_mask,
 )
@@ -331,6 +332,36 @@ class PhotogrammetryBackend:
             )
             number_of_cpu_views = len(inp.views)
             log.info("CPU fallback: %d views, dense workspace at %s", number_of_cpu_views, cpu_dense)
+
+        # 5b. post-fusion mask/camera smoke gate (hard). Inversion is area-preserving, so the
+        # mask-prep area check cannot catch it; the fused cloud lands on the background instead of
+        # the object and this ratio collapses. Abort BEFORE meshing/Poisson/isolate (review F3).
+        mask_ratio: float | None = None
+        mask_good = 0
+        smoke_enabled = bool(cfg.get("dense.fusion.mask_smoke_test", True))
+        smoke_min = float(cfg.get("dense.fusion.mask_smoke_min_ratio", 0.80))
+        if dense_result is not None and smoke_enabled:
+            try:
+                xyz = read_ply_vertices(dense_result.fused_ply, max_points=20000)
+                mask_ratio, mask_good = fused_points_inside_masks(
+                    inp,
+                    xyz,
+                    None,
+                    min_views=1,
+                )
+            except Exception as exc:  # pragma: no cover - diagnostics must not mask the real error
+                warnings.append(f"mask smoke test could not run: {type(exc).__name__}: {exc}")
+                mask_ratio = None
+            gate = mask_smoke_gate(
+                mask_ratio,
+                min_ratio=smoke_min,
+                fused_ply=dense_result.fused_ply,
+                fusion_mask_dir=mask_meta.get("fusion_mask_dir"),
+                mask_dir=inp.mask_dir,
+            )
+            mask_meta["polarity_verified"] = bool(gate.get("passed"))
+            mask_meta["polarity_gate"] = gate
+
         # 6. meshing
         mesh_result: MeshResult | None = None
         mesh_cfg = dict(cfg.get("mesh", {}))
@@ -407,26 +438,6 @@ class PhotogrammetryBackend:
             texture = TextureResult(status="disabled: cpu_light sparse+delaunay")
         elif mesh_path is None:
             texture = TextureResult(status="skipped: no mesh")
-
-        # 9. mask/camera alignment smoke test
-        mask_ratio = None
-        mask_good = 0
-        if dense_result is not None:
-            try:
-                xyz = read_ply_vertices(points_path, max_points=20000)
-                mask_ratio, mask_good = fused_points_inside_masks(
-                    inp,
-                    xyz,
-                    None,
-                    min_views=1,
-                )
-                if mask_ratio < 0.80:
-                    warnings.append(
-                        f"only {mask_ratio:.1%} of fused points project inside the object masks; "
-                        "check mask/camera alignment (F3 smoke test)"
-                    )
-            except Exception as exc:  # pragma: no cover - diagnostics must not fail the stage
-                warnings.append(f"mask smoke test could not run: {type(exc).__name__}: {exc}")
 
         warnings.extend(mask_warnings)
         if texture is not None and texture.status.startswith("failed"):

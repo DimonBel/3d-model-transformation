@@ -13,6 +13,7 @@ from obj3d.reconstruction.backends.photogrammetry.masks import (
     area_ratio,
     dilate_mask,
     fused_points_inside_masks,
+    mask_smoke_gate,
     prepare_undistorted_masks,
     read_mask,
 )
@@ -96,5 +97,42 @@ def test_mask_undistortion_identity_for_pinhole(tmp_path: Path, colmap_binary: P
         source = read_mask(Path(view.mask_path), expected=(view.width, view.height))
         assert area_ratio(mask) == pytest.approx(area_ratio(source), abs=0.01)
     assert preparation.metadata["method"] == "colmap_image_undistorter_same_model"
-    assert preparation.metadata["polarity_verified"] is True
+    # Area is inversion-invariant, so mask prep may only report consistency; the post-fusion
+    # smoke gate is what sets polarity_verified (review F3).
+    assert preparation.metadata["area_consistent"] is True
+    assert preparation.metadata["polarity_verified"] is False
     assert preparation.metadata["consumer_naming"] == "<image_name>.png (flat)"
+
+
+def test_inverted_masks_collapse_the_post_fusion_smoke_ratio(tmp_path: Path) -> None:
+    """F3: inversion is area-preserving, so only the fused-point/mask ratio catches it."""
+    scene = make_scene(tmp_path / "scene", views=3, width=160, height=120)
+    inp = make_input(scene, tmp_path / "work")
+    object_points = np.array(
+        [[0.0, 0.0, 0.0], [0.2, 0.1, 0.1], [-0.2, -0.1, 0.2], [0.0, 0.3, -0.1]]
+    )
+    ratio_ok, good_ok = fused_points_inside_masks(inp, object_points, None, min_views=1)
+    assert ratio_ok == pytest.approx(1.0)
+    assert good_ok == len(object_points)
+
+    for view in scene.views:  # invert every canonical mask in place
+        mask = read_mask(Path(view.mask_path), expected=(view.width, view.height))
+        Image.fromarray(255 - mask, mode="L").save(view.mask_path)
+    ratio_inverted, _ = fused_points_inside_masks(inp, object_points, None, min_views=1)
+    # The backend's hard gate is 0.80 by default; inverted masks must fail it.
+    assert ratio_inverted < 0.80
+    with pytest.raises(ReconstructionError, match="mask smoke test failed"):
+        mask_smoke_gate(
+            ratio_inverted,
+            min_ratio=0.80,
+            fused_ply=tmp_path / "fused.ply",
+            fusion_mask_dir=tmp_path / "masks_undistorted",
+            mask_dir=inp.mask_dir,
+        )
+    assert mask_smoke_gate(
+        ratio_ok,
+        min_ratio=0.80,
+        fused_ply=tmp_path / "fused.ply",
+        fusion_mask_dir=tmp_path / "masks_undistorted",
+        mask_dir=inp.mask_dir,
+    )["passed"] is True

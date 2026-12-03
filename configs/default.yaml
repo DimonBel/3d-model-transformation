@@ -150,7 +150,8 @@ reconstruction:
       max_image_size: 1600
       mask_path: work/dense/masks_undistorted
       mask_polarity: verify
-      mask_smoke_test: true
+      mask_smoke_test: true          # hard gate: inverted masks abort before meshing
+      mask_smoke_min_ratio: 0.80     # fused points inside the object masks; below this -> abort
   mesh:
     method: poisson                 # poisson|delaunay
     poisson_depth: 9
