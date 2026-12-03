@@ -223,7 +223,8 @@ def test_evaluate_candidate_counts_only_tracks_inside_the_box() -> None:
     assert evaluation.reason == "track_overlap<3"
 
 
-def test_already_accepted_views_are_not_re_decided() -> None:
+def test_already_accepted_views_are_re_evaluated_against_the_tracks() -> None:
+    """F1: pre-SfM acceptance is not a free pass; the geometric recheck still runs."""
     recon = _Recon(
         [
             _Image("seed.jpg", [_Point2D(pid, (50, 40)) for pid in range(1, 7)]),
@@ -239,8 +240,37 @@ def test_already_accepted_views_are_not_re_decided() -> None:
     )
     row = next(r for r in payload["views"] if r["image_name"] == "good.jpg")
     assert row["decision"] == ACCEPTED
-    assert row["recheck"] == {"skipped": "already accepted before SfM"}
-    assert changed_views(identity, payload) == []
+    assert row["decision_pre_sfm"] == ACCEPTED
+    assert row["recheck"]["track_overlap"] == 6  # actually measured, not skipped
+    assert "skipped" not in row["recheck"]
+    assert changed_views(identity, payload) == []  # re-evaluated, decision unchanged
+
+
+def test_second_instance_accepted_pre_sfm_is_revoked() -> None:
+    """F1: a same-category instance accepted by appearance but sharing no tracks is revoked."""
+    recon = _Recon(
+        [
+            _Image("seed.jpg", [_Point2D(pid, (50, 40)) for pid in range(1, 7)]),
+            _Image("impostor.jpg", [_Point2D(pid, (50, 40)) for pid in range(7, 13)]),
+        ],
+        {**_object_points(), **{pid: _Point3D((20.0, 0.0, 5.0)) for pid in range(7, 13)}},
+    )
+    identity = _identity_payload(
+        [("seed.jpg", ACCEPTED, BOX, 1.0), ("impostor.jpg", ACCEPTED, BOX, 0.97)]
+    )
+    payload = recheck(
+        identity=identity,
+        candidates=_candidates_payload(["seed.jpg", "impostor.jpg"]),
+        reconstruction=recon,
+        min_track_overlap=3,
+    )
+    row = next(r for r in payload["views"] if r["image_name"] == "impostor.jpg")
+    assert row["decision"] == REJECTED
+    assert row["decision_pre_sfm"] == ACCEPTED
+    assert row["reason"] == "no_shared_tracks"
+    assert row["evidence"]["appearance"] == 0.97  # appearance alone never revokes or accepts
+    assert payload["counts"]["revoked"] == 1
+    assert changed_views(identity, payload) == ["impostor.jpg"]
 
 
 def test_recheck_refuses_a_seed_without_3d_points() -> None:

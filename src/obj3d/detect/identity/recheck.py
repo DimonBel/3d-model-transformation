@@ -186,9 +186,10 @@ def recheck(
         previous = row.get("decision")
         new_row = dict(row)
         new_row["decision_pre_sfm"] = previous
-        new_row["recheck_round"] = 1
-        if previous == ACCEPTED:
-            new_row["recheck"] = {"skipped": "already accepted before SfM"}
+        new_row["recheck_round"] = int(row.get("recheck_round") or 0) + 1
+        if name == seed_name:
+            # The seed defines the reference tracks; it is never re-decided against itself.
+            new_row["recheck"] = {"skipped": "seed view"}
             rows.append(new_row)
             continue
         candidate_rows = candidates_by_name.get(name, {}).get("candidates", [])
@@ -247,6 +248,12 @@ def recheck(
         "ambiguous": sum(1 for r in rows if r.get("decision") == AMBIGUOUS),
         "newly_accepted": sum(
             1 for r in rows if r.get("decision") == ACCEPTED and r.get("decision_pre_sfm") != ACCEPTED
+        ),
+        "revoked": sum(
+            1 for r in rows if r.get("decision") == REJECTED and r.get("decision_pre_sfm") == ACCEPTED
+        ),
+        "newly_rejected": sum(
+            1 for r in rows if r.get("decision") == REJECTED and r.get("decision_pre_sfm") != REJECTED
         ),
     }
     payload = dict(identity)
