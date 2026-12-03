@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "dataset": {
+    "id": "kaggle_egyptian_artifacts",
+    "split": "test",
+    "images": 74,
+    "labels_dir": "datasets/egyptian_artifacts/dataset/labels/test",
+    "test_list_sha256": "e64dd556951bdc2500101dd4a36513335afebca101e0e8a5841f98456e40b3fd",
+    "classes": {
+      "0": "pyramid",
+      "1": "tutankhamun_mask",
+      "2": "nefertiti_head"
+    },
+    "note": "independent single images with boxes, not a multi-view capture; detector is open-vocabulary zero-shot (Grounding DINO), not trained on this dataset"
+  },
+  "provenance": {
+    "pipeline_repo": "(local checkout; machine-specific path omitted)",
+    "cli": ".venv/Scripts/obj3d.exe",
+    "output_roots": [
+      "output/kaggle_eval/{pyramid,tut,nefertiti}"
+    ],
+    "scorer": "benchmarks/results/kaggle_detection_score.py"
+  },
+  "results": [
+    {
+      "all_candidates": {
+        "class_id": 0,
+        "class_name": "pyramid",
+        "prompt": "pyramid",
+        "iou_threshold": 0.5,
+        "variant": "all_candidates",
+        "gt_boxes": 28,
+        "predictions": 105,
+        "images": 74,
+        "images_with_gt": 28,
+        "images_with_prediction": 74,
+        "tp": 28,
+        "fp": 77,
+        "fn": 0,
+        "precision": 0.2667,
+        "recall": 1.0,
+        "f1": 0.4211,
+        "mean_score_tp": 0.7236,
+        "mean_score_all": 0.674,
+        "mean_iou_tp": 0.9456,
+        "boxes_per_image": 1.419,
+        "images_without_class": 46,
+        "images_without_class_but_predicted": 46,
+        "fp_on_absent_images": 57,
+        "fp_on_other_class_box": 61,
+        "fp_on_other_class_fraction_of_fp": 0.7922,
+        "gt_boxes_per_present_image": 1.0,
+        "candidates_json_counts": {
+          "views": 74,
+          "candidates": 105,
+          "views_with_candidates": 74
+        },
+        "detector_model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 2.16,
+          "params_m": 172.25,
+          "torch_peak_mb": 1943.8
+        },
+        "detector_params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      },
+      "top1_per_image": {
+        "class_id": 0,
+        "class_name": "pyramid",
+        "prompt": "pyramid",
+        "iou_threshold": 0.5,
+        "variant": "top1_per_image",
+        "gt_boxes": 28,
+        "predictions": 74,
+        "images": 74,
+        "images_with_gt": 28,
+        "images_with_prediction": 74,
+        "tp": 19,
+        "fp": 55,
+        "fn": 9,
+        "precision": 0.2568,
+        "recall": 0.6786,
+        "f1": 0.3725,
+        "mean_score_tp": 0.815,
+        "mean_score_all": 0.7861,
+        "mean_iou_tp": 0.9496,
+        "boxes_per_image": 1.0,
+        "images_without_class": 46,
+        "images_without_class_but_predicted": 46,
+        "fp_on_absent_images": 46,
+        "fp_on_other_class_box": 55,
+        "fp_on_other_class_fraction_of_fp": 1.0,
+        "gt_boxes_per_present_image": 1.0
+      }
+    },
+    {
+      "all_candidates": {
+        "class_id": 1,
+        "class_name": "tutankhamun_mask",
+        "prompt": "mask of Tutankhamun",
+        "iou_threshold": 0.5,
+        "variant": "all_candidates",
+        "gt_boxes": 29,
+        "predictions": 136,
+        "images": 74,
+        "images_with_gt": 29,
+        "images_with_prediction": 74,
+        "tp": 29,
+        "fp": 107,
+        "fn": 0,
+        "precision": 0.2132,
+        "recall": 1.0,
+        "f1": 0.3515,
+        "mean_score_tp": 0.583,
+        "mean_score_all": 0.4883,
+        "mean_iou_tp": 0.9233,
+        "boxes_per_image": 1.838,
+        "images_without_class": 45,
+        "images_without_class_but_predicted": 45,
+        "fp_on_absent_images": 88,
+        "fp_on_other_class_box": 53,
+        "fp_on_other_class_fraction_of_fp": 0.4953,
+        "gt_boxes_per_present_image": 1.0,
+        "candidates_json_counts": {
+          "views": 74,
+          "candidates": 136,
+          "views_with_candidates": 74
+        },
+        "detector_model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 8.52,
+          "params_m": 172.25,
+          "torch_peak_mb": 1951.4
+        },
+        "detector_params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      },
+      "top1_per_image": {
+        "class_id": 1,
+        "class_name": "tutankhamun_mask",
+        "prompt": "mask of Tutankhamun",
+        "iou_threshold": 0.5,
+        "variant": "top1_per_image",
+        "gt_boxes": 29,
+        "predictions": 74,
+        "images": 74,
+        "images_with_gt": 29,
+        "images_with_prediction": 74,
+        "tp": 28,
+        "fp": 46,
+        "fn": 1,
+        "precision": 0.3784,
+        "recall": 0.9655,
+        "f1": 0.5437,
+        "mean_score_tp": 0.5887,
+        "mean_score_all": 0.6074,
+        "mean_iou_tp": 0.9222,
+        "boxes_per_image": 1.0,
+        "images_without_class": 45,
+        "images_without_class_but_predicted": 45,
+        "fp_on_absent_images": 45,
+        "fp_on_other_class_box": 40,
+        "fp_on_other_class_fraction_of_fp": 0.8696,
+        "gt_boxes_per_present_image": 1.0
+      }
+    },
+    {
+      "all_candidates": {
+        "class_id": 2,
+        "class_name": "nefertiti_head",
+        "prompt": "bust of Nefertiti",
+        "iou_threshold": 0.5,
+        "variant": "all_candidates",
+        "gt_boxes": 32,
+        "predictions": 106,
+        "images": 74,
+        "images_with_gt": 32,
+        "images_with_prediction": 74,
+        "tp": 32,
+        "fp": 74,
+        "fn": 0,
+        "precision": 0.3019,
+        "recall": 1.0,
+        "f1": 0.4638,
+        "mean_score_tp": 0.7985,
+        "mean_score_all": 0.5993,
+        "mean_iou_tp": 0.9175,
+        "boxes_per_image": 1.432,
+        "images_without_class": 42,
+        "images_without_class_but_predicted": 42,
+        "fp_on_absent_images": 63,
+        "fp_on_other_class_box": 50,
+        "fp_on_other_class_fraction_of_fp": 0.6757,
+        "gt_boxes_per_present_image": 1.0,
+        "candidates_json_counts": {
+          "views": 74,
+          "candidates": 106,
+          "views_with_candidates": 74
+        },
+        "detector_model": {
+          "name": "grounding_dino",
+          "id": "IDEA-Research/grounding-dino-tiny",
+          "weights_key": "grounding-dino-tiny",
+          "device": "cuda",
+          "fallback_reason": null,
+          "load_s": 2.44,
+          "params_m": 172.25,
+          "torch_peak_mb": 1951.4
+        },
+        "detector_params": {
+          "box_threshold": 0.25,
+          "text_threshold": 0.25,
+          "max_image_size": 1024,
+          "nms_iou": 0.6,
+          "max_candidates_per_image": 20
+        }
+      },
+      "top1_per_image": {
+        "class_id": 2,
+        "class_name": "nefertiti_head",
+        "prompt": "bust of Nefertiti",
+        "iou_threshold": 0.5,
+        "variant": "top1_per_image",
+        "gt_boxes": 32,
+        "predictions": 74,
+        "images": 74,
+        "images_with_gt": 32,
+        "images_with_prediction": 74,
+        "tp": 31,
+        "fp": 43,
+        "fn": 1,
+        "precision": 0.4189,
+        "recall": 0.9688,
+        "f1": 0.5849,
+        "mean_score_tp": 0.805,
+        "mean_score_all": 0.6966,
+        "mean_iou_tp": 0.917,
+        "boxes_per_image": 1.0,
+        "images_without_class": 42,
+        "images_without_class_but_predicted": 42,
+        "fp_on_absent_images": 42,
+        "fp_on_other_class_box": 39,
+        "fp_on_other_class_fraction_of_fp": 0.907,
+        "gt_boxes_per_present_image": 1.0
+      }
+    }
+  ],
+  "aggregate": {
+    "mean_precision": 0.2606,
+    "mean_recall": 1.0,
+    "mean_f1": 0.4121
+  },
+  "three_d_feasibility": {
+    "question": "can this dataset produce 3D models with this pipeline?",
+    "answer": "no: it is a set of independent single images, not a multi-view capture",
+    "profile": "ignatius66_exhaustive (exhaustive matcher, max_image_size 1600, min_registered_fraction 0.5) - the same profile as the Ignatius 66-view run",
+    "subsets": [
+      {
+        "class": "pyramid",
+        "class_id": 0,
+        "images": 30,
+        "source_split": "train",
+        "hardlinked": true,
+        "provenance_csv": "datasets/egyptian_pyramids/SOURCES.csv",
+        "duplicates_within_subset": 4,
+        "images_containing_another_class": 30,
+        "ingest": {
+          "views": 30,
+          "rejected": 0,
+          "duplicates": 4
+        },
+        "cameras": {
+          "run_root": "output/kaggle_pyramid",
+          "n_input": 30,
+          "n_registered": 6,
+          "registered_fraction": 0.2,
+          "components": 1,
+          "mean_reproj_err_px": 0.3988,
+          "points3d": 1369,
+          "mean_track_length": 3.7757,
+          "wall_s": 513.6,
+          "distinct_source_frames_among_registered": 3,
+          "duplicates_among_registered": 3,
+          "gate": "registered_fraction >= 0.5 (profile ignatius66_exhaustive)",
+          "gate_passed": false,
+          "stage_exit_code": 3
+        }
+      },
+      {
+        "class": "nefertiti_head",
+        "class_id": 2,
+        "images": 20,
+        "source_split": "train",
+        "hardlinked": true,
+        "provenance_csv": "datasets/egyptian_nefertiti/SOURCES.csv",
+        "duplicates_within_subset": 3,
+        "images_containing_another_class": 20,
+        "ingest": {
+          "views": 20,
+          "rejected": 0,
+          "duplicates": 3
+        },
+        "cameras": {
+          "run_root": "output/kaggle_nefertiti",
+          "n_input": 20,
+          "n_registered": 5,
+          "registered_fraction": 0.25,
+          "components": 1,
+          "mean_reproj_err_px": 0.419,
+          "points3d": 2641,
+          "mean_track_length": 4.0,
+          "wall_s": 292.6,
+          "distinct_source_frames_among_registered": 3,
+          "duplicates_among_registered": 3,
+          "gate": "registered_fraction >= 0.5 (profile ignatius66_exhaustive)",
+          "gate_passed": false,
+          "stage_exit_code": 3
+        }
+      }
+    ],
+    "decision": "STOP before reconstruct/isolate/export. No reconstructions/, pointclouds/, isolate/ or final/ directory exists in either run root; no 3D model was produced.",
+    "baseline_comparison": {
+      "ignatius_66": {
+        "n_input": 66,
+        "n_registered": 66,
+        "registered_fraction": 1.0,
+        "mean_reproj_err_px": 1.0983,
+        "distinct_frames": 66,
+        "duplicates": 0,
+        "capture": "one continuous orbit around a single bronze statue"
+      },
+      "pyramid_30": {
+        "registered_fraction": 0.2,
+        "distinct_frames": 3
+      },
+      "nefertiti_20": {
+        "registered_fraction": 0.25,
+        "distinct_frames": 3
+      }
+    },
+    "why_not": [
+      "the images are independent renders: different physical objects, backgrounds, lighting and camera positions, with no continuous viewpoint around one object",
+      "the only views COLMAP registers are near-duplicates: the 6 registered pyramid views reduce to 3 distinct source frames, the 5 registered Nefertiti views reduce to 3",
+      "three distinct viewpoints cannot triangulate a surface; even a 'successful' SfM would be a degenerate low-baseline solution, which is why the pipeline's own 50% gate refuses it (exit 3) and nothing downstream was run",
+      "every image also contains at least one other object class, so 'the scene' is not one static object observed over time"
+    ],
+    "honest_alternatives": [
+      "capture a real multi-view set: orbit the object or record video and extract frames - the Ignatius 66-view run proves this works (66/66 registered, 1.098 px)",
+      "for one photo per object, use a generative single-image model (Hunyuan3D-class) and label it 'generated from one view', never as a measurement of that object",
+      "keep this dataset for what it is: an open-vocabulary detection/segmentation benchmark (89 GT boxes across 74 test images; recall 1.0 at IoU 0.5, precision 0.21-0.30)"
+    ]
+  }
+}
