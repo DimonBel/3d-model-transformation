@@ -1,0 +1,90 @@
+{
+  "_comment": "Dataset registry for obj3d benchmarks (PROTOCOL.md §2). Read by benchmarks/run.py. `scene_roots` maps a scene id to the directory that contains that scene's view images: for user data a folder of photos, for public GT datasets the scan's images/ directory (masks/depth live beside it and are never discovered as views). approved=false means the harness skips the dataset. No download happens in iteration 0.",
+  "schema_version": 2,
+  "datasets": [
+    {
+      "id": "scene_01",
+      "kind": "user",
+      "scene_roots": {
+        "scene_01": "data/scene_01"
+      },
+      "gt_geometry": false,
+      "gt_masks": "manual_labels",
+      "gt_cameras": false,
+      "approved": true,
+      "approved_note": "read-only user data, no download required",
+      "download_gb_estimate": 0,
+      "layout_assumption": "data/<scene>/ holds photos directly or in one level of subdirectories; no masks, no depth maps"
+    },
+    {
+      "id": "dtu",
+      "kind": "public",
+      "scene_roots": {
+        "scan_a": "data/_public/dtu/scan_a/images",
+        "scan_b": "data/_public/dtu/scan_b/images",
+        "scan_c": "data/_public/dtu/scan_c/images"
+      },
+      "images_dir_name": "images",
+      "gt_geometry": true,
+      "gt_masks": "native",
+      "gt_cameras": true,
+      "approved": false,
+      "approved_note": "requires orchestrator/user approval before download (PROTOCOL.md §2.2); no download performed in iteration 0",
+      "source_url": "UNVERIFIED: official DTU MVS dataset page (record the exact URL and archive listing hash before fetching)",
+      "license": "research/academic use, no redistribution (verify on the official page)",
+      "download_gb_estimate": 0.5,
+      "download_gb_estimate_note": "ESTIMATE for a 3-scan subset; full set 20-30 GB ESTIMATE. Under the 5 GB approval line but approval is still requested.",
+      "layout_assumption": "scan/images/*.jpg (flat, RGB only) + scan/masks/*.png + calibration in the scan root; UNVERIFIED until the archive listing is recorded",
+      "layout_listing_hash": null,
+      "scene_selection_rule": "only scans whose official GT (Points/ObsMask) archives exist, verified from the archive listing before download; ids are placeholders until then"
+    },
+    {
+      "id": "blendedmvs",
+      "kind": "public",
+      "scene_roots": {},
+      "images_dir_name": "images",
+      "gt_geometry": true,
+      "gt_masks": "none",
+      "gt_cameras": true,
+      "approved": false,
+      "source_url": "UNVERIFIED",
+      "license": "non-commercial research",
+      "download_gb_estimate": 0.2,
+      "download_gb_estimate_note": "ESTIMATE for one scene; low-res full set 10-25 GB ESTIMATE",
+      "layout_assumption": "scene/blended_images (UNVERIFIED); scene_roots must be filled with verified paths before use",
+      "layout_listing_hash": null
+    },
+    {
+      "id": "tanks_and_temples",
+      "kind": "public",
+      "scene_roots": {},
+      "images_dir_name": "images",
+      "gt_geometry": true,
+      "gt_masks": "none",
+      "gt_cameras": true,
+      "approved": false,
+      "source_url": "UNVERIFIED",
+      "license": "research (registration on the official site)",
+      "download_gb_estimate": 2.0,
+      "download_gb_estimate_note": "ESTIMATE for one Intermediate scene; full set ~100 GB ESTIMATE",
+      "layout_assumption": "scene/images (UNVERIFIED); scene_roots must be filled with verified paths before use",
+      "layout_listing_hash": null
+    },
+    {
+      "id": "co3d",
+      "kind": "public",
+      "scene_roots": {},
+      "images_dir_name": "images",
+      "gt_geometry": false,
+      "gt_masks": "native",
+      "gt_cameras": true,
+      "approved": false,
+      "source_url": "UNVERIFIED",
+      "license": "CC-BY-NC 4.0 (per category)",
+      "download_gb_estimate": 10.0,
+      "download_gb_estimate_note": "ESTIMATE for one-category subset; full dataset > 1 TB ESTIMATE. Not usable for geometry metrics (no GT mesh).",
+      "layout_assumption": "sequence/images + sequence/masks (UNVERIFIED); masks sit beside images so the images/ rule matters here",
+      "layout_listing_hash": null
+    }
+  ]
+}
