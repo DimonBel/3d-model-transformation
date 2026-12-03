@@ -71,5 +71,5 @@ def unimplemented_message(stage: str) -> str:
     return (
         f"stage '{stage}' is not implemented in this build "
         f"(implemented: {', '.join(IMPLEMENTED_STAGES)}); "
-        "see docs/architecture/ARCHITECTURE.md §2 and orchestration/iter_1/"
+        "see docs/ARCHITECTURE.md §2 for the stage contracts"
     )

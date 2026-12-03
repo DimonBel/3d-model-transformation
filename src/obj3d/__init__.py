@@ -1,6 +1,6 @@
 """obj3d — object-centric 3D reconstruction.
 
-One isolated, textured object from a folder of photos. See docs/architecture/ARCHITECTURE.md.
+One isolated, textured object from a folder of photos. See docs/ARCHITECTURE.md.
 """
 
 __version__ = "0.1.0"
