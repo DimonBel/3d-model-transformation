@@ -1,0 +1,43 @@
+# data and generated artefacts
+data/
+datasets/
+output/
+tools/
+weights/
+models/
+third_party/
+
+# python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# model weights and caches
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.onnx
+.cache/
+
+# logs and local settings
+*.log
+*.jsonl
+configs/local.yaml
+
+# editors and OS
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

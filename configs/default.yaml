@@ -1,0 +1,182 @@
+# obj3d — default configuration (ARCHITECTURE.md §5.2)
+# Merge order: this file -> configs/profiles/<profile>.yaml -> configs/local.yaml -> CLI flags.
+# Unknown top-level sections are rejected; unknown keys inside a section are kept (forward-compatible).
+
+run:
+  dataset: null            # data/<scene>; also settable with --data/--input
+  id: null                 # benchmark run id; excluded from config_hash
+  exclude_views: []        # held-out image names (basename); F2
+  views_file: null         # optional file with one image name per line
+  target:
+    prompt: null           # "red car"
+    category: null         # "car"
+    selection: null        # {"image": "...", "box": [x0,y0,x1,y1]} in ORIGINAL pixels
+  seed: 0
+  threads: 6               # 4C/8T: leave 2 for the OS + GPU driver
+  device: auto             # auto|cuda|cpu
+  log_level: INFO
+  keep_intermediate: true
+
+paths:
+  output: output
+  weights: weights
+  scratch: null            # optional SSD scratch (needs a DECISIONS entry)
+
+ingest:
+  recursive: true
+  formats: [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]
+  apply_exif_orientation: true
+  read_focal_prior: true
+  duplicate_phash_threshold: 6      # hamming distance on a 64-bit pHash
+  blur_laplacian_min: 60.0          # variance of Laplacian on a 1024 long side
+  min_short_side: 640
+  max_images: 500
+  exposure_clip_fraction_max: 0.10
+  limit: null                       # debugging: only the first N sorted images
+
+detect:
+  backend: grounding_dino           # grounding_dino|yoloe|yolo|manual
+  box_threshold: 0.25
+  text_threshold: 0.25
+  max_image_size: 1024              # boxes are rescaled to ORIGINAL pixels
+  max_candidates_per_image: 20
+  batch_size: 1
+  amp: true
+  models:
+    grounding_dino: IDEA-Research/grounding-dino-tiny
+    yoloe: yoloe-11s-seg.pt
+
+identity:
+  embedder: dinov2_small
+  embed_size: 518
+  appearance_weight: 0.6
+  local_feature: sift
+  min_local_inliers: 25
+  min_appearance_similarity: 0.55
+  ambiguous_margin: 0.08
+  require_confirmation: true
+  min_views_for_accept: 3
+  recheck:
+    enabled: true
+    min_track_overlap: 3
+    min_mask_agreement: 0.5
+    rerun_segment_on_change: true
+
+segment:
+  backend: sam2
+  models:
+    sam2: facebook/sam2.1-hiera-small
+    mobilesam: mobile_sam.pt
+  points_per_side: 16
+  stability_score_min: 0.90
+  area_vs_box: [0.35, 1.15]
+  min_mask_pixels: 2000
+  empty_mask_state: absent
+  temporal_iou_min: 0.45
+  dilate_for_sfm_px: 12
+  previews: true
+
+preprocess:
+  min_views: 8
+  max_views: 60
+  drop_mask_states: [occluded]
+  mask_area_ratio: [0.005, 0.85]
+  dedupe_view_iou: 0.90
+  coverage_sectors: 8
+  undistort: false
+  undistort_max_size: 2000
+
+cameras:
+  tool: colmap
+  binaries:
+    colmap: null                    # tools/colmap/colmap.exe or PATH; doctor resolves
+  matcher: exhaustive               # exhaustive|sequential|vocab_tree|spatial
+  feature:
+    max_image_size: 2000
+    use_gpu: true
+    domain_size_pooling: true
+  mask_mode: object_only            # object_only|full_frame
+  mask:
+    path_style: png_named_by_image
+    polarity: verify                # verify|normal|inverted (recorded by doctor)
+  mapper:
+    ba_refine_focal_length: true
+    ba_refine_principal_point: false
+    ba_refine_extra_params: false
+    min_num_matches: 15
+    init_min_tri_angle: 4.0
+  min_registered_fraction: 0.6
+  max_mean_reprojection_error_px: 1.5
+  fallback_full_frame: true
+
+reconstruction:
+  backend: photogrammetry
+  dense:
+    enabled: true
+    tool: colmap_patchmatch
+    max_image_size: 1600
+    geom_consistency: true
+    window_radius: 5
+    num_samples: 15
+    fusion:
+      min_num_pixels: 3
+      check_num_images: 40
+      max_image_size: 1600
+      mask_path: work/dense/masks_undistorted
+      mask_polarity: verify
+      mask_smoke_test: true
+  mesh:
+    method: poisson                 # poisson|delaunay
+    poisson_depth: 9
+    poisson_trim: 8.0
+    delaunay_max_proj_dist: 2.0
+    simplify_target_faces: 150000
+  texture:
+    enabled: true
+    max_texture_size: 2048
+    min_resolution: 512
+  cleanup:
+    min_component_faces: 500
+  seed: 0
+
+isolate:
+  enabled: true
+  visibility:
+    source: dense_depth             # dense_depth|mesh_zbuffer|none
+    depth_tolerance_rel: 0.02
+    min_views: 2
+  mask_vote:
+    min_views: 2
+    min_inlier_views_ratio: 0.5
+  plane:
+    enabled: true
+    ransac_threshold_rel: 0.01
+    min_inlier_ratio: 0.15
+  components:
+    largest_only: true
+    keep_components_touching_object: true
+    min_component_faces: 500
+  remesh_point_clouds: true
+  min_points: 500
+
+export:
+  formats: [glb, obj, ply]
+  center_at_origin: true
+  up_axis: y
+  up_estimate:
+    enabled: true
+    source: mesh                    # sparse_cloud|mesh (sparse_cloud lands with the cameras stage)
+    method: dominant_normal
+    normal_tolerance_deg: 10.0
+    min_inlier_ratio: 0.15
+  up_confidence_min: 0.6
+  apply_scale: auto                 # auto|none|metres
+  texture_format: png
+  embed_textures: true
+  preview: false                    # preview rendering lands later
+  preview_size: 1024
+
+cache:
+  mode: content                     # content|mtime|off
+  hash_algorithm: sha256
+  store: output/.cache
