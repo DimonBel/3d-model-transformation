@@ -4,7 +4,7 @@ run: {threads: 4, device: cpu}
 ingest: {min_short_side: 480}
 detect: {max_image_size: 768, batch_size: 1, amp: false}
 identity: {embedder: dinov2_small, local_feature: sift, embed_size: 392, recheck: {enabled: true}}
-segment: {backend: mobilesam, points_per_side: 12}
+segment: {backend: sam2, points_per_side: 12}   # SAM 2.1 small on CPU: slow but explicit
 preprocess: {max_views: 40, undistort: true}
 cameras:
   feature: {max_image_size: 1600, use_gpu: false}

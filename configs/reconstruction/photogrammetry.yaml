@@ -1,0 +1,111 @@
+# obj3d reconstruction backend — photogrammetry (COLMAP PatchMatch + Poisson + mesh_texturer)
+#
+# These are the backend-owned defaults. The runner passes the resolved
+# ``reconstruction`` subtree; it is deep-merged over this file. ``preset: 4gb_safe``
+# then forces the values below so a 4 GB GTX 1650 cannot be pushed into a
+# VRAM-overcommitted configuration by an older profile. Set ``preset: custom`` to
+# use your own values verbatim.
+#
+# Verified against COLMAP 4.2.1 (commit bd1fcf6, CUDA, 2026-09-29).
+
+preset: 4gb_safe
+
+colmap:
+  binary: null                 # null = tools/colmap/bin/colmap.exe, $COLMAP_BIN, then PATH
+  gpu_index: "0"
+  threads: -1                  # -1 = all logical cores
+  log_level: 0
+
+sparse:
+  source: auto                 # auto|config|camera_report|seed|none
+  model_dir: null              # explicit COLMAP sparse model (cameras/images/points3D, bin or txt)
+  camera_report_candidates:    # only used by source=auto/camera_report; first existing wins
+    - work/colmap/sparse/0
+    - sparse/0
+    - ../work/colmap/sparse/0
+  min_points: 10               # fewer imported points => fall back to mask seeding (auto)
+  input_validation:            # contract 1.2.0 input.sparse_model_dir is authoritative
+    check_poses: true          # false only for debugging; names/intrinsics are still checked
+    rotation_tolerance_deg: 0.06   # same model round-trips; this catches a frame/rotation mix-up
+    translation_tolerance_rel: 1.0e-3  # relative to the camera-centre distance
+    intrinsic_tolerance_rel: 1.0e-2    # 1% of focal length
+  seed:
+    grid: 3                    # rays per mask axis sampled for pairwise triangulation
+    min_angle_deg: 1.0
+    max_angle_deg: 75.0
+    min_baseline_ratio: 0.02
+    max_point_age: 1           # reserved
+    depth_margin: [0.5, 1.8]   # global depth range = median_depth * margin
+
+dense:
+  enabled: true                # false => sparse + delaunay (CPU diagnostic, no dense texture)
+  max_image_size: 1600         # also used for image_undistorter and mask undistortion
+  geom_consistency: false      # 2x compute and normal/depth maps; off for 4 GB
+  num_samples: 5
+  num_iterations: 5
+  window_radius: 5
+  window_step: 1
+  sigma_spatial: -1.0
+  sigma_color: 0.2
+  ncc_sigma: 0.6
+  min_triangulation_angle: 1.0
+  incident_angle_sigma: 0.9
+  filter: true
+  filter_min_ncc: 0.1
+  filter_min_triangulation_angle: 3.0
+  filter_min_num_consistent: 2
+  cache_size: 32
+  gpu_index: "0"
+  source_images: auto          # auto|model|all|nearest
+  source_neighbors: 20
+  depth_range: auto            # auto|model|global|custom
+  depth_min: null
+  depth_max: null
+  fusion:
+    min_num_pixels: 3
+    max_num_pixels: 10000
+    max_traversal_depth: 100
+    max_reproj_error: 2.0
+    max_depth_error: 0.01
+    max_normal_error: 10.0
+    check_num_images: 40
+    cache_size: 32
+    use_cache: false
+    retry_single_view: true    # if fusion yields 0 points, retry min_num_pixels=1 (warn)
+
+mesh:
+  method: auto                 # auto|poisson|delaunay_dense|delaunay_sparse|advancing_front
+  poisson_depth: 9
+  poisson_trim: 6.0            # density threshold. 8 trims Ignatius to a 0.15-unit pocket; 6 keeps the object
+  poisson_point_weight: 1.0
+  poisson_color: true
+  retry_trim_zero: true        # small/close-range clouds: trim 8 can remove everything
+  delaunay_max_proj_dist: 2.0
+  delaunay_max_depth_dist: 0.05
+  advancing_front_max_edge_length: 1.0
+  simplify_target_faces: 0     # 0 = keep Poisson resolution; >0 runs mesh_simplifier
+
+texture:
+  enabled: true
+  output_type: TXT             # COLMAP writes a textured PLY + texture.png; we convert to OBJ/MTL/PNG
+  texture_scale_factor: 1.0
+  min_cos_normal_angle: 0.1
+  min_visible_vertices: 3
+  view_selection_smoothing_iterations: 3
+  atlas_patch_padding: 2
+  inpaint_radius: 5
+  apply_color_correction: true
+  color_correction_regularization: 0.1
+  max_texture_pixels: 64000000 # refuse absurd atlases, not a quality cap
+
+masks:
+  dilate_px: 2                 # consumer copy only; canonical masks are never modified
+  threshold: 127               # > threshold => object (after undistortion)
+  min_area_ratio: 0.0005       # warn below this (tiny object)
+  max_area_ratio: 0.98         # warn above this (mask polarity/segmentation failure)
+  polarity: verify             # verify|normal|inverted; inverted is recorded, not silently used
+
+output:
+  write_stats: true            # write stats.json/metadata.json next to work/ as well as returning them
+  keep_work: true
+  copy_preview: false

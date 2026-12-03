@@ -24,13 +24,18 @@ SCHEMA_VERSION = 1
 
 # Reason strings are a closed set so stats and reports stay comparable.
 DROP_REASONS = (
-    "no_mask",      # object not in this frame (F5)
-    "held_out",     # benchmark exclusion (F2)
-    "blurry",       # ingest/preprocess quality gate
-    "duplicate",    # near-duplicate of an earlier view
-    "tiny_object",  # mask too small to reconstruct
-    "no_camera",    # SfM did not register this view
-    "user",         # manual exclusion
+    "no_mask",        # object not in this frame (F5)
+    "held_out",       # benchmark exclusion (F2)
+    "blurry",         # ingest/preprocess quality gate
+    "duplicate",      # near-duplicate of an earlier view
+    "tiny_object",    # mask too small to reconstruct
+    "mask_too_large", # mask covers almost the whole frame (no object context)
+    "exposure",       # clipped highlights/shadows
+    "low_overlap",    # too few similar views (pHash proxy, preprocess)
+    "unreadable",     # file could not be decoded
+    "no_camera",      # SfM did not register this view
+    "unregistered",   # alias used by the cameras stage for the same thing
+    "user",           # manual exclusion
 )
 
 

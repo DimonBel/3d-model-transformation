@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import trimesh
@@ -26,6 +27,7 @@ class MeshData:
     vertices_in: int
     faces_in: int
     warnings: list[str]
+    welded: dict[str, Any] | None = None
 
     @property
     def has_uv(self) -> bool:
@@ -62,6 +64,60 @@ def _concatenate(scene: trimesh.Scene) -> trimesh.Trimesh:
     if not isinstance(concatenated, trimesh.Trimesh):  # pragma: no cover - defensive
         raise StageError("could not merge scene geometries into one mesh")
     return concatenated
+
+
+def weld_vertices(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, dict[str, Any] | None]:
+    """Merge vertices that are identical in position (+UV) and keep UV seams intact.
+
+    Photogrammetry OBJ/PLY output is often non-indexed: every triangle owns three vertices, so a
+    230k-face mesh carries 690k vertices. Emitting that verbatim makes OBJ/GLB huge and slow.
+    Merging on (x, y, z) alone would destroy UV seams (shared positions with different atlas
+    coordinates), so the key includes UV when the mesh is textured. Only exactly identical
+    vertices are merged, so geometry and texture coordinates are preserved; vertex normals are
+    recomputed by trimesh from the merged faces.
+    """
+    if len(mesh.faces) == 0 or len(mesh.vertices) == 0:
+        return mesh, None
+    vertices = np.asarray(mesh.vertices, dtype=np.float64)
+    uv = getattr(mesh.visual, "uv", None)
+    kind = getattr(mesh.visual, "kind", None)
+    has_uv = uv is not None and len(uv) == len(vertices) and kind != "vertex"
+    if kind not in (None, "texture"):
+        # Vertex colours are carried per vertex; merging them safely is out of scope here.
+        return mesh, None
+    if has_uv:
+        key = np.concatenate([vertices, np.asarray(uv, dtype=np.float64)], axis=1)
+        key_name = "position+uv"
+    else:
+        key = vertices
+        key_name = "position"
+    unique, inverse = np.unique(key, axis=0, return_inverse=True)
+    if len(unique) == len(vertices):
+        return mesh, None
+    faces = np.asarray(mesh.faces, dtype=np.int64)
+    new_faces = inverse[faces]
+    keep = (
+        (new_faces[:, 0] != new_faces[:, 1])
+        & (new_faces[:, 1] != new_faces[:, 2])
+        & (new_faces[:, 0] != new_faces[:, 2])
+    )
+    dropped = int((~keep).sum())
+    new_faces = new_faces[keep]
+    welded = trimesh.Trimesh(vertices=unique[:, :3], faces=new_faces, process=False)
+    if has_uv:
+        welded.visual = trimesh.visual.TextureVisuals(
+            uv=unique[:, 3:5], material=getattr(mesh.visual, "material", None)
+        )
+    info = {
+        "key": key_name,
+        "vertices_before": int(len(vertices)),
+        "vertices_after": int(len(unique)),
+        "faces_before": int(len(faces)),
+        "faces_after": int(len(new_faces)),
+        "degenerate_faces_removed": dropped,
+        "note": "exact position(+UV) weld; UV seams preserved",
+    }
+    return welded, info
 
 
 def load_mesh(path: Path | str) -> MeshData:
@@ -119,6 +175,8 @@ def load_mesh(path: Path | str) -> MeshData:
     if bool(nonfinite.any()):
         raise StageError(f"{path.name} has {int(nonfinite.sum())} non-finite vertices")
 
+    mesh, weld_info = weld_vertices(mesh)
+
     return MeshData(
         mesh=mesh,
         texture=texture,
@@ -126,6 +184,7 @@ def load_mesh(path: Path | str) -> MeshData:
         vertices_in=vertices_in,
         faces_in=faces_in,
         warnings=warnings,
+        welded=weld_info,
     )
 
 

@@ -11,6 +11,7 @@ explicit message — never a fake success (task 1a, ARCHITECTURE.md §6).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
 import shutil
@@ -25,7 +26,7 @@ import typer
 from .config import REPO_ROOT, Config, ConfigError, load_config
 from .context import RunContext
 from .contracts import STAGES, unimplemented_message
-from .errors import EXIT_ENV, EXIT_OK, EXIT_STAGE, Obj3dError
+from .errors import EXIT_ENV, EXIT_OK, EXIT_STAGE, Obj3dError, UsageError
 from .io.atomic import atomic_write_json, ensure_dir
 
 app = typer.Typer(
@@ -37,6 +38,27 @@ app = typer.Typer(
 # --------------------------------------------------------------------------------------------
 # helpers
 # --------------------------------------------------------------------------------------------
+
+
+def _parse_sets(values: list[str] | None) -> dict[str, Any]:
+    """``--set a.b=12`` -> ``{"a": {"b": 12}}`` with YAML scalar parsing."""
+    import yaml
+
+    out: dict[str, Any] = {}
+    for item in values or []:
+        if "=" not in item:
+            raise UsageError(f"--set expects KEY=VALUE, got {item!r}")
+        dotted, raw = item.split("=", 1)
+        try:
+            value = yaml.safe_load(raw)
+        except yaml.YAMLError as exc:
+            raise UsageError(f"--set value is not valid YAML: {raw!r} ({exc})") from exc
+        node = out
+        parts = dotted.strip().split(".")
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = value
+    return out
 
 
 def _read_views_file(path: Path) -> list[str]:
@@ -69,8 +91,11 @@ def _build_ctx(
     verbose: bool,
 ) -> RunContext:
     excluded = list(cfg.get("run.exclude_views") or [])
+    views_file_sha256 = None
     if views_file is not None:
-        excluded += _read_views_file(views_file)
+        names = _read_views_file(views_file)
+        excluded += names
+        views_file_sha256 = hashlib.sha256(views_file.read_bytes()).hexdigest()
     ctx = RunContext.create(
         cfg,
         output_root=output,
@@ -78,11 +103,12 @@ def _build_ctx(
         verbose=verbose,
         run_id=run_id,
         exclude_views=excluded,
+        views_file_sha256=views_file_sha256,
     )
     return ctx
 
 
-def _run_stage(stage: str, cfg: Config, ctx: RunContext) -> int:
+def _run_stage(stage: str, cfg: Config, ctx: RunContext, **options: Any) -> int:
     from .contracts import IMPLEMENTED_STAGES
 
     if stage not in IMPLEMENTED_STAGES:
@@ -95,10 +121,61 @@ def _run_stage(stage: str, cfg: Config, ctx: RunContext) -> int:
             from .ingest.stage import run as ingest_run
 
             result = ingest_run(cfg, ctx)
+        elif stage == "detect":
+            from .detect.stage import run as detect_run
+
+            result = detect_run(
+                cfg,
+                ctx,
+                select=options.get("select"),
+                assume_yes=bool(options.get("assume_yes")),
+                limit=options.get("limit"),
+            )
+        elif stage == "identity":
+            from .detect.identity.stage import run as identity_run
+
+            result = identity_run(cfg, ctx, limit=options.get("limit"))
+        elif stage == "segment":
+            from .segment.stage import run as segment_run
+
+            result = segment_run(
+                cfg,
+                ctx,
+                limit=options.get("limit"),
+                changed_only=bool(options.get("changed_only")),
+                force=bool(options.get("force")),
+            )
+        elif stage == "preprocess":
+            from .preprocess.stage import run as preprocess_run
+
+            result = preprocess_run(cfg, ctx)
+        elif stage == "cameras":
+            from .cameras.stage import run as cameras_run
+
+            result = cameras_run(cfg, ctx, force=bool(options.get("force")))
+        elif stage == "identity_recheck":
+            from .detect.identity.recheck_stage import run as recheck_run
+
+            result = recheck_run(cfg, ctx, force=bool(options.get("force")))
+        elif stage == "reconstruct":
+            from .reconstruction.runner import run_backend
+
+            result = run_backend(
+                cfg,
+                ctx,
+                backend_name=str(options.get("backend") or cfg.get("reconstruction.backend", "photogrammetry")),
+                force=bool(options.get("force")),
+                limit=options.get("limit"),
+                extra_config=options.get("extra_config"),
+            )
         elif stage == "export":
             from .export.stage import run as export_run
 
             result = export_run(cfg, ctx)
+        elif stage == "isolate":
+            from .isolate.stage import run as isolate_run
+
+            result = isolate_run(cfg, ctx, force=bool(options.get("force")))
         else:  # pragma: no cover - IMPLEMENTED_STAGES is the single source of truth
             typer.secho(unimplemented_message(stage), fg=typer.colors.RED, err=True)
             return EXIT_STAGE
@@ -107,6 +184,18 @@ def _run_stage(stage: str, cfg: Config, ctx: RunContext) -> int:
         ctx.logger.error(stage, "failed", str(exc))
         typer.secho(f"{stage}: {exc}", fg=typer.colors.RED, err=True)
         return exc.exit_code
+    except Exception as exc:  # noqa: BLE001 - last line of defence for the CLI contract
+        import traceback
+
+        ctx.logger.log(
+            "ERROR",
+            stage,
+            "exception",
+            f"{type(exc).__name__}: {exc}",
+            traceback=traceback.format_exc()[-8000:],
+        )
+        typer.secho(f"{stage}: unexpected {type(exc).__name__}: {exc}", fg=typer.colors.RED, err=True)
+        return EXIT_STAGE
 
     for path in result.outputs:
         typer.echo(f"  wrote {path.relative_to(ctx.output_root) if path.is_relative_to(ctx.output_root) else path}")
@@ -363,16 +452,25 @@ def export(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
     mesh: Path | None = typer.Option(None, "--mesh", help="mesh to export (PLY/OBJ/GLB)"),
+    from_reconstruction: bool = typer.Option(
+        False, "--from-reconstruction",
+        help="resolve reconstructions/<backend>/isolated_mesh.ply, else mesh.ply",
+    ),
+    backend: str | None = typer.Option(None, "--backend", help="backend whose mesh to export"),
     output: Path | None = typer.Option(None, "--output"),
     views_file: Path | None = typer.Option(None, "--views-file"),
     run_id: str | None = typer.Option(None, "--run-id"),
     force: bool = typer.Option(False, "--force"),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 7: mesh -> GLB / OBJ+MTL / PLY + metadata.json + evaluation.json."""
+    """Stage 7: mesh -> GLB / OBJ+MTL / PLY + metadata.json + evaluation.json (F1 provenance)."""
     overrides: dict[str, Any] = {}
     if mesh is not None:
         overrides.setdefault("export", {})["source_mesh"] = str(mesh)
+    if from_reconstruction:
+        overrides.setdefault("export", {})["source"] = "reconstruction"
+    if backend is not None:
+        overrides.setdefault("export", {})["backend"] = backend
     cfg = _build_config(config, profile, overrides or None)
     ctx = _build_ctx(cfg, data=None, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
     code = _run_stage("export", cfg, ctx)
@@ -388,78 +486,182 @@ def _not_implemented(stage: str) -> None:
 def detect(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
-    prompt: str | None = typer.Option(None, "--prompt"),
+    prompt: str | None = typer.Option(None, "--prompt", help='open-vocabulary prompt, e.g. "gilded statue"'),
     category: str | None = typer.Option(None, "--category"),
-    selection: Path | None = typer.Option(None, "--selection"),
+    select: str | None = typer.Option(None, "--select", help="manual seed: image.jpg:x0,y0,x1,y1"),
+    limit: int | None = typer.Option(None, "--limit", help="only the first N views (smoke runs)"),
+    yes: bool = typer.Option(False, "--yes", help="confirm the top candidate when the seed is ambiguous"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 2 (not implemented in this build)."""
-    _not_implemented("detect")
+    """Stage 2: open-vocabulary boxes in original pixels + a confirmed seed."""
+    overrides: dict[str, Any] = {}
+    if prompt:
+        overrides.setdefault("run", {}).setdefault("target", {})["prompt"] = prompt
+    if category:
+        overrides.setdefault("run", {}).setdefault("target", {})["category"] = category
+    cfg = _build_config(config, profile, overrides or None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("detect", cfg, ctx, select=select, limit=limit, assume_yes=yes)
+    raise typer.Exit(code)
 
 
 @app.command()
 def identity(
     config: Path | None = typer.Option(None, "--config"),
-    confirm: bool = typer.Option(False, "--confirm"),
+    profile: str | None = typer.Option(None, "--profile"),
+    limit: int | None = typer.Option(None, "--limit"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    confirm: bool = typer.Option(False, "--confirm", help="accepted for compatibility; review is in the JSON"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 3 (not implemented in this build)."""
-    _not_implemented("identity")
+    """Stage 3: is this the same physical instance? (appearance + local features; tracks in 1c)."""
+    cfg = _build_config(config, profile, None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("identity", cfg, ctx, limit=limit)
+    raise typer.Exit(code)
 
 
 @app.command()
 def segment(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
-    changed_only: bool = typer.Option(False, "--changed-only"),
+    limit: int | None = typer.Option(None, "--limit"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    changed_only: bool = typer.Option(
+        False, "--changed-only", help="repair wave: re-segment only accepted views without a mask"
+    ),
+    force: bool = typer.Option(False, "--force", help="with --changed-only: also re-segment masked views"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 4 (not implemented in this build)."""
-    _not_implemented("segment")
+    """Stage 4: SAM 2 masks in original pixels + masks.json QA."""
+    cfg = _build_config(config, profile, None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("segment", cfg, ctx, limit=limit, changed_only=changed_only, force=force)
+    raise typer.Exit(code)
 
 
 @app.command()
 def preprocess(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(
+        False, "--force", help="accepted for forward compatibility; stages recompute every run"
+    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 5 (not implemented in this build)."""
-    _not_implemented("preprocess")
+    """Stage 5: resolve held-out views, filter unusable views, write datasets/viewset.json."""
+    cfg = _build_config(config, profile, None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("preprocess", cfg, ctx)
+    raise typer.Exit(code)
 
 
 @app.command()
 def cameras(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
-    colmap: str | None = typer.Option(None, "--colmap"),
+    colmap: str | None = typer.Option(None, "--colmap", help="explicit path to colmap.exe (informational)"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(
+        False, "--force", help="accepted for forward compatibility; SfM recomputes every run"
+    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 6 (not implemented in this build)."""
-    _not_implemented("cameras")
+    """Stage 6: COLMAP sparse SfM on the original images -> camera_models.json + report.json."""
+    overrides: dict[str, Any] = {}
+    if colmap:
+        overrides.setdefault("cameras", {}).setdefault("binaries", {})["colmap"] = colmap
+    cfg = _build_config(config, profile, overrides or None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("cameras", cfg, ctx, force=force)
+    raise typer.Exit(code)
 
 
 @app.command("identity-recheck")
 def identity_recheck(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
+    input_dir: Path | None = typer.Option(None, "--input", "-i"),
+    data: Path | None = typer.Option(None, "--data"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(False, "--force", help="re-run even if a recheck already exists"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 7 of the contract (not implemented in this build)."""
-    _not_implemented("identity_recheck")
+    """Stage 3b: re-decide identity from shared COLMAP tracks (ADR-002); never re-runs SfM."""
+    cfg = _build_config(config, profile, None)
+    ctx = _build_ctx(cfg, data=input_dir or data, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("identity_recheck", cfg, ctx, force=force)
+    raise typer.Exit(code)
 
 
 @app.command()
 def reconstruct(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
-    backend: str | None = typer.Option(None, "--backend"),
+    backend: str | None = typer.Option(None, "--backend", help="photogrammetry (default)"),
+    limit: int | None = typer.Option(None, "--limit", help="use only the first N selected views"),
+    set_: list[str] = typer.Option(
+        None, "--set", help="override a reconstruction config key, e.g. dense.max_image_size=1000"
+    ),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(False, "--force", help="rerun even if run.json says complete"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 8 (not implemented in this build)."""
-    _not_implemented("reconstruct")
+    """Stage 8: ReconstructionInput -> backend -> mesh/textures/stats (no isolation yet)."""
+    extra = _parse_sets(set_)
+    cfg = _build_config(config, profile, None)
+    ctx = _build_ctx(cfg, data=None, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage(
+        "reconstruct", cfg, ctx, backend=backend, force=force, limit=limit, extra_config=extra
+    )
+    raise typer.Exit(code)
 
 
 @app.command()
 def isolate(
     config: Path | None = typer.Option(None, "--config"),
     profile: str | None = typer.Option(None, "--profile"),
+    backend: str | None = typer.Option(None, "--backend"),
+    output: Path | None = typer.Option(None, "--output"),
+    views_file: Path | None = typer.Option(None, "--views-file"),
+    run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(False, "--force", help="accepted for symmetry; isolate always recomputes"),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Stage 9 (not implemented in this build)."""
-    _not_implemented("isolate")
+    """Stage 9: keep the target object only (mask votes + visibility + plane + components)."""
+    overrides: dict[str, Any] = {}
+    if backend is not None:
+        overrides.setdefault("isolate", {})["backend"] = backend
+    cfg = _build_config(config, profile, overrides or None)
+    ctx = _build_ctx(cfg, data=None, output=output, views_file=views_file, run_id=run_id, verbose=verbose)
+    code = _run_stage("isolate", cfg, ctx, force=force)
+    raise typer.Exit(code)
 
 
 @app.command()
@@ -477,7 +679,7 @@ def run(
     force: list[str] = typer.Option(None, "--force"),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Run the chain, stopping honestly at the first stage this build does not implement."""
+    """Run the whole chain (ingest -> detect -> ... -> isolate -> export) in order."""
     overrides: dict[str, Any] = {}
     if prompt:
         overrides.setdefault("run", {}).setdefault("target", {})["prompt"] = prompt
@@ -486,15 +688,22 @@ def run(
 
     stages = list(STAGES)
     if from_stage:
-        if from_stage not in stages:
+        normalised = from_stage.replace("-", "_")
+        if normalised not in stages:
             typer.secho(f"unknown stage '{from_stage}'", fg=typer.colors.RED, err=True)
             raise typer.Exit(2)
-        stages = stages[stages.index(from_stage) :]
+        stages = stages[stages.index(normalised) :]
     if to_stage:
-        if to_stage not in STAGES:
+        normalised = to_stage.replace("-", "_")
+        if normalised not in STAGES:
             typer.secho(f"unknown stage '{to_stage}'", fg=typer.colors.RED, err=True)
             raise typer.Exit(2)
-        stages = stages[: stages.index(to_stage) + 1]
+        stages = stages[: stages.index(normalised) + 1]
+
+    # in a full chain export consumes the isolate stage's artefacts; standalone export keeps
+    # requiring an explicit --mesh/--from-reconstruction (review F1: never guess a mesh)
+    if "export" in stages and not cfg.get("export.source") and not cfg.get("export.source_mesh"):
+        cfg.data.setdefault("export", {})["source"] = "reconstruction"
 
     for stage in stages:
         typer.secho(f"== {stage}", fg=typer.colors.CYAN)

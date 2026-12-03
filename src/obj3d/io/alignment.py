@@ -18,7 +18,7 @@ from .index import Index
 VALID_ACTIVE_STATES = {"clean", "partial", "occluded"}
 
 
-def _problems_for_index(index: Index, output_root: Path) -> list[str]:
+def _problems_for_index(index: Index, output_root: Path, *, require_masks: bool) -> list[str]:
     problems: list[str] = []
     try:
         index.assert_invariants()
@@ -39,12 +39,12 @@ def _problems_for_index(index: Index, output_root: Path) -> list[str]:
             reason = row.get("drop_reason")
             if reason == "held_out":
                 continue
-            if view.active and state not in VALID_ACTIVE_STATES:
+            if require_masks and view.active and state not in VALID_ACTIVE_STATES:
                 problems.append(
                     f"active view '{view.image_name}' has mask_state={state!r} "
                     f"(expected one of {sorted(VALID_ACTIVE_STATES)})"
                 )
-            if state == "absent" and view.active:
+            if require_masks and state == "absent" and view.active:
                 problems.append(f"absent view '{view.image_name}' is still active")
             mask_file = row.get("mask_path")
             if mask_file:
@@ -111,18 +111,30 @@ def _problems_for_index(index: Index, output_root: Path) -> list[str]:
     return problems
 
 
-def check_consistency(output_root: Path | str, *, index_path: Path | None = None) -> list[str]:
-    """Return a list of problems. Empty list == consistent."""
+def check_consistency(
+    output_root: Path | str,
+    *,
+    index_path: Path | None = None,
+    require_masks: bool = False,
+) -> list[str]:
+    """Return a list of problems. Empty list == consistent.
+
+    ``require_masks`` enforces the post-``preprocess`` state: every active view has a usable mask
+    and no ABSENT view is active. Stages that run *before* preprocess (segment itself) call with
+    ``require_masks=False`` because the deactivation belongs to preprocess (§2.3).
+    """
     output_root = Path(output_root)
     index_path = Path(index_path or (output_root / "datasets" / "index.json"))
     if not index_path.is_file():
         return [f"index.json missing at {index_path}"]
     index = Index.load(index_path)
-    return _problems_for_index(index, output_root)
+    return _problems_for_index(index, output_root, require_masks=require_masks)
 
 
-def assert_consistent(output_root: Path | str, *, index_path: Path | None = None) -> None:
-    problems = check_consistency(output_root, index_path=index_path)
+def assert_consistent(
+    output_root: Path | str, *, index_path: Path | None = None, require_masks: bool = False
+) -> None:
+    problems = check_consistency(output_root, index_path=index_path, require_masks=require_masks)
     if problems:
         raise StageError(
             "cross-artefact consistency check failed",

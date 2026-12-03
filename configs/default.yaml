@@ -35,13 +35,16 @@ ingest:
   limit: null                       # debugging: only the first N sorted images
 
 detect:
-  backend: grounding_dino           # grounding_dino|yoloe|yolo|manual
+  backend: grounding_dino           # grounding_dino|manual
   box_threshold: 0.25
   text_threshold: 0.25
-  max_image_size: 1024              # boxes are rescaled to ORIGINAL pixels
+  max_image_size: 1024              # boxes are rescaled to ORIGINAL pixels (F8)
   max_candidates_per_image: 20
+  nms_iou: 0.6
+  min_box_area_ratio: 0.0001
   batch_size: 1
   amp: true
+  weights_key: grounding-dino-tiny
   models:
     grounding_dino: IDEA-Research/grounding-dino-tiny
     yoloe: yoloe-11s-seg.pt
@@ -50,27 +53,34 @@ identity:
   embedder: dinov2_small
   embed_size: 518
   appearance_weight: 0.6
-  local_feature: sift
-  min_local_inliers: 25
+  local_feature: sift               # sift|orb
+  crop_context: 0.15                # relative margin around the box before embedding/matching
+  weights_key: dinov2-small
+  min_local_inliers: 15               # RANSAC inliers at 512 px crop scale (tuned 1c, see notes)
   min_appearance_similarity: 0.55
   ambiguous_margin: 0.08
   require_confirmation: true
   min_views_for_accept: 3
+  models:
+    dinov2: facebook/dinov2-small
   recheck:
     enabled: true
     min_track_overlap: 3
     min_mask_agreement: 0.5
+    min_box_agreement: 0.5          # projected_ratio gate (same idea as mask agreement)
     rerun_segment_on_change: true
 
 segment:
-  backend: sam2
+  backend: sam2                     # sam2|box
   models:
     sam2: facebook/sam2.1-hiera-small
     mobilesam: mobile_sam.pt
+  weights_key: sam2.1-hiera-small
   points_per_side: 16
   stability_score_min: 0.90
   area_vs_box: [0.35, 1.15]
   min_mask_pixels: 2000
+  occluded_hole_ratio: 0.15
   empty_mask_state: absent
   temporal_iou_min: 0.45
   dilate_for_sfm_px: 12
@@ -83,19 +93,32 @@ preprocess:
   mask_area_ratio: [0.005, 0.85]
   dedupe_view_iou: 0.90
   coverage_sectors: 8
+  overlap:
+    enabled: true
+    method: phash_hamming_proxy     # declared proxy: blind to rotation/scale/occlusion
+    similarity_min: 0.75
+    min_neighbours: 2
+    drop_low_overlap: false         # advisory by default: the proxy cannot decide coverage
+                                    # (enabled on Ignatius it dropped the seed frame — see 1c notes)
   undistort: false
   undistort_max_size: 2000
 
 cameras:
   tool: colmap
   binaries:
-    colmap: null                    # tools/colmap/colmap.exe or PATH; doctor resolves
-  matcher: exhaustive               # exhaustive|sequential|vocab_tree|spatial
+    colmap: null                    # tools/colmap/bin/colmap.exe or PATH; doctor resolves
+  camera_model: OPENCV              # COLMAP camera model for a new reconstruction
+  single_camera: auto               # auto|true|false (auto: same EXIF make/model + size)
+  matcher: exhaustive               # exhaustive|sequential
+  sequential_overlap: 10
+  guided_matching: true
+  max_num_matches: 32768
   feature:
     max_image_size: 2000
     use_gpu: true
     domain_size_pooling: true
-  mask_mode: object_only            # object_only|full_frame
+    max_num_features: 8192
+  mask_mode: full_frame             # full_frame|object_only (masks may exclude the object)
   mask:
     path_style: png_named_by_image
     polarity: verify                # verify|normal|inverted (recorded by doctor)
@@ -104,6 +127,7 @@ cameras:
     ba_refine_principal_point: false
     ba_refine_extra_params: false
     min_num_matches: 15
+    multiple_models: false
     init_min_tri_angle: 4.0
   min_registered_fraction: 0.6
   max_mean_reprojection_error_px: 1.5
@@ -111,26 +135,28 @@ cameras:
 
 reconstruction:
   backend: photogrammetry
+  preset: 4gb_safe                 # hard clamp for the 4 GB card (see backends/photogrammetry/config.py)
+  min_views: 3                     # fewer usable views than this -> exit 3 (runner.build_input)
   dense:
     enabled: true
     tool: colmap_patchmatch
     max_image_size: 1600
-    geom_consistency: true
+    geom_consistency: false        # 4gb_safe: geom consistency needs more VRAM
     window_radius: 5
-    num_samples: 15
+    num_samples: 5                 # 4gb_safe: 15 is for >=8 GB
     fusion:
       min_num_pixels: 3
       check_num_images: 40
       max_image_size: 1600
       mask_path: work/dense/masks_undistorted
       mask_polarity: verify
-      mask_smoke_test: true
+      mask_smoke_test: true          # hard gate: inverted masks abort before meshing
+      mask_smoke_min_ratio: 0.80     # fused points inside the object masks; below this -> abort
   mesh:
     method: poisson                 # poisson|delaunay
     poisson_depth: 9
-    poisson_trim: 8.0
-    delaunay_max_proj_dist: 2.0
-    simplify_target_faces: 150000
+    poisson_trim: 6.0               # backend-owned default: 8 trims the Ignatius statue to a pocket
+    simplify_target_faces: 0        # 0 = keep the Poisson resolution (no silent decimation)
   texture:
     enabled: true
     max_texture_size: 2048
@@ -141,26 +167,34 @@ reconstruction:
 
 isolate:
   enabled: true
-  visibility:
-    source: dense_depth             # dense_depth|mesh_zbuffer|none
-    depth_tolerance_rel: 0.02
-    min_views: 2
+  backend: null                     # reconstructions/<backend> to isolate (default: reconstruction.backend)
+  mesh: null                        # explicit mesh override (default: textured.obj, then mesh.ply)
   mask_vote:
-    min_views: 2
-    min_inlier_views_ratio: 0.5
+    min_views: 2                    # a face must project inside the object mask in >= 2 views
+  visibility:
+    enabled: true
+    method: zbuffer_raster          # per-triangle depth raster at reduced resolution
+    resolution: 480                 # long side of the z-buffer grid
+    depth_tolerance_rel: 0.02
+    min_views: 1                    # nearest surface in >= 1 view
   plane:
     enabled: true
-    ransac_threshold_rel: 0.01
-    min_inlier_ratio: 0.15
+    iterations: 500
+    thickness_rel: 0.01
+    min_support: 0.15
+    max_angle_to_up_deg: 25
+    max_removed_fraction: 0.35
   components:
-    largest_only: true
-    keep_components_touching_object: true
-    min_component_faces: 500
-  remesh_point_clouds: true
-  min_points: 500
-
+    min_faces: 500
+    min_support: 0.5                # mean mask support (1.0 = in every mask view)
+  up:
+    enabled: true
+    agreement_min: 0.8
+    max_angle_deg: 20
 export:
   formats: [glb, obj, ply]
+  source: null                      # null|reconstruction (--from-reconstruction)
+  backend: null                     # which reconstructions/<backend> to read (default: reconstruction.backend)
   center_at_origin: true
   up_axis: y
   up_estimate:

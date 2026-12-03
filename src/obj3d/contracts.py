@@ -44,7 +44,18 @@ CONFIG_SECTION: dict[str, str] = {
 HONOURING_STAGES: tuple[str, ...] = ("segment", "preprocess", "reconstruct", "isolate", "export")
 
 # Stages implemented in this build. Everything else exits 3 with an explicit message.
-IMPLEMENTED_STAGES: tuple[str, ...] = ("ingest", "export")
+IMPLEMENTED_STAGES: tuple[str, ...] = (
+    "ingest",
+    "detect",
+    "identity",
+    "segment",
+    "preprocess",
+    "cameras",
+    "identity_recheck",
+    "reconstruct",
+    "isolate",
+    "export",
+)
 
 StageStatus = Literal["ok", "skipped", "failed", "needs_confirmation"]
 

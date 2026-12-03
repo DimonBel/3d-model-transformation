@@ -59,23 +59,17 @@ def test_doctor_colmap_reports_real_mask_flags(tmp_path) -> None:
     assert any("mask_path" in line for line in colmap["mask_flag_lines"])
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        ["detect", "--prompt", "car"],
-        ["identity"],
-        ["segment"],
-        ["preprocess"],
-        ["cameras"],
-        ["identity-recheck"],
-        ["reconstruct"],
-        ["isolate"],
-    ],
-)
-def test_unimplemented_stages_exit_three(command: list[str]) -> None:
-    result = runner.invoke(app, command)
+def test_isolate_without_inputs_exits_three(tmp_path: Path) -> None:
+    """Every stage is implemented now; a missing prerequisite is still an honest exit 3."""
+    result = runner.invoke(app, ["isolate", "--output", str(tmp_path / "output")])
     assert result.exit_code == 3, result.output
-    assert "not implemented in this build" in result.output
+    assert "run `obj3d ingest` first" in result.output
+
+
+def test_detect_cli_needs_a_target_and_exits_two() -> None:
+    result = runner.invoke(app, ["detect"])
+    assert result.exit_code == 2, result.output
+    assert "prompt" in result.output.lower()
 
 
 def test_ingest_via_cli(tiny_dataset, tmp_path) -> None:
@@ -186,12 +180,12 @@ def test_export_rejects_an_unknown_held_out_view(cube_ply, tmp_path) -> None:
     assert "not in index.json" in result.output
 
 
-def test_run_stops_honestly_at_the_first_missing_stage(tiny_dataset, tmp_path) -> None:
+def test_run_stops_honestly_when_inputs_are_missing(tiny_dataset, tmp_path) -> None:
+    """`run` must stop with exit 3 when the stage it starts from has no inputs - never fake success."""
     result = runner.invoke(
         app,
-        ["run", "--input", str(tiny_dataset), "--output", str(tmp_path / "output")],
+        ["run", "--input", str(tiny_dataset), "--output", str(tmp_path / "output"),
+         "--from", "isolate", "--to", "export"],
     )
     assert result.exit_code == 3, result.output
-    assert "not implemented in this build" in result.output
-    # ingest really ran before the stop
-    assert (tmp_path / "output" / "datasets" / "index.json").is_file()
+    assert "run `obj3d ingest` first" in result.output

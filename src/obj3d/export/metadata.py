@@ -84,7 +84,7 @@ def build_evaluation(
             "background_contamination_proxy": None,
             "mask_iou_vs_render_proxy": None,
             "component_count": geometry.get("components"),
-            "note": "isolation stage not implemented in this build; values are null, not zero"
+            "note": "isolation has not run; component_count describes the exported mesh only"
             if not geometry.get("after_isolation")
             else None,
         },
@@ -101,7 +101,13 @@ def build_evaluation(
             "faces": geometry.get("faces"),
             "is_watertight": geometry.get("is_watertight"),
         },
-        "rendering": {"psnr": None, "ssim": None, "texture_coverage": texture.get("coverage")},
+        "rendering": {
+            "psnr": None,
+            "ssim": None,
+            "texture_coverage": texture.get("coverage"),
+            "texture_coverage_is_proxy": True,
+            "texture_coverage_detail": texture.get("coverage_detail"),
+        },
         "performance": dict(performance),
         "notes": list(notes),
     }

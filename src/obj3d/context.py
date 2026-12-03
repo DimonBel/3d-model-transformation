@@ -74,6 +74,7 @@ class RunContext:
     verbose: bool = False
     run_id: str | None = None
     exclude_views: list[str] = field(default_factory=list)
+    views_file_sha256: str | None = None
     _stats_started: str = field(default_factory=utc_now)
 
     # ---- construction ---------------------------------------------------------------
@@ -87,6 +88,7 @@ class RunContext:
         verbose: bool = False,
         run_id: str | None = None,
         exclude_views: Iterable[str] = (),
+        views_file_sha256: str | None = None,
     ) -> "RunContext":
         root = Path(output_root or config.get("paths.output", "output"))
         if not root.is_absolute():
@@ -106,6 +108,7 @@ class RunContext:
             verbose=verbose,
             run_id=run_id or config.get("run.id"),
             exclude_views=sorted({str(v).strip() for v in exclude_views if str(v).strip()}),
+            views_file_sha256=views_file_sha256,
         )
 
     # ---- paths ----------------------------------------------------------------------
@@ -128,10 +131,45 @@ class RunContext:
 
     # ---- index / view sets ------------------------------------------------------------
     def load_index(self) -> Index:
-        return Index.load(self.output_root / "datasets" / "index.json")
+        path = self.output_root / "datasets" / "index.json"
+        if not path.is_file():
+            from .errors import StageError
+
+            raise StageError(f"index.json missing at {path}; run `obj3d ingest` first")
+        return Index.load(path)
+
+    def data_root(self) -> Path:
+        """Where the source images live.
+
+        ``--input/--data`` wins; otherwise the path recorded by ``ingest`` in
+        ``datasets/manifest.json`` is used, so downstream stages do not need to repeat it.
+        """
+        if self.data_dir is not None:
+            return Path(self.data_dir)
+        manifest_path = self.output_root / "datasets" / "manifest.json"
+        if manifest_path.is_file():
+            from .io.atomic import read_json
+
+            source = read_json(manifest_path).get("source_root")
+            if source:
+                return Path(source)
+        from .errors import ConfigError
+
+        raise ConfigError(
+            "cannot locate the source images: pass --input/--data or run ingest first "
+            "(datasets/manifest.json records source_root)"
+        )
+
+    def image_path(self, relative: str) -> Path:
+        """Absolute path of a source image, using ``data_root()``."""
+        return self.data_root() / Path(relative)
 
     def resolve_exclusions(self, index: Index) -> list[str]:
-        """Validate ``run.exclude_views`` against the index and return the resolved list (F2)."""
+        """Validate ``run.exclude_views`` against the index and mark them (F2).
+
+        Marking is in-memory (``View.excluded``); stages that write ``index.json`` persist it. The
+        views stay ``active`` because the cameras stage must still register them.
+        """
         unknown = sorted(set(self.exclude_views) - set(index.names()))
         if unknown:
             from .errors import ConfigError
@@ -140,6 +178,8 @@ class RunContext:
                 "run.exclude_views references images that are not in index.json: "
                 + ", ".join(unknown[:5])
             )
+        if self.exclude_views:
+            index.mark_excluded(self.exclude_views)
         return list(self.exclude_views)
 
     def effective_names(self, index: Index) -> list[str]:

@@ -32,8 +32,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip wheel
           pip install -e ".[dev]"
+      # `.[dev]` deliberately has no torch/pycolmap/COLMAP: those tests guard themselves with
+      # importorskip/skipif and -rs prints every skip reason (GPU/weights/COLMAP tier).
       - name: Test
-        run: pytest -q --junitxml=report.xml
+        run: pytest -q -rs --junitxml=report.xml
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
