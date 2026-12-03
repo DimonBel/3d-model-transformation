@@ -261,6 +261,7 @@ def build_input(
     backend_config = dict(cfg.section("reconstruction"))
     if extra_config:
         _deep_update(backend_config, extra_config)
+    aliases = normalise_mesh_method(backend_config)
     backend_config["min_views"] = threshold
 
     dataset = DatasetMetadata(
@@ -302,8 +303,23 @@ def build_input(
         "dropped": selection.counts,
         "sparse_model_dir": str(sparse_dir) if sparse_dir else None,
         "pose_check": _verify_poses(selection.views, sparse_dir),
+        "config_aliases": aliases,
     }
     return reconc_input, selection, plan
+
+
+def normalise_mesh_method(config: dict[str, Any]) -> dict[str, str]:
+    """Accept ``mesh.method=delaunay`` as the dense Delaunay method (task/CLI shorthand).
+
+    The backend's closed set is ``poisson|delaunay_dense|delaunay_sparse|advancing_front|auto``;
+    the alias is resolved here, before the backend sees it, and recorded in the plan so the
+    run is traceable.
+    """
+    mesh = config.get("mesh")
+    if isinstance(mesh, dict) and str(mesh.get("method", "")).lower() == "delaunay":
+        mesh["method"] = "delaunay_dense"
+        return {"mesh.method": "delaunay -> delaunay_dense"}
+    return {}
 
 
 def _deep_update(target: dict[str, Any], patch: dict[str, Any]) -> None:

@@ -118,7 +118,8 @@ output/
   cameras/        camera_models.json, report.json, sparse/
   reconstructions/photogrammetry/  mesh.ply, textured.obj+mtl+png, isolated_*
   isolate/        report.json
-  final/          object.glb, object.obj+mtl+png, object.ply, metadata.json, evaluation.json
+  final/          object.glb, object.obj+mtl+png, object.ply, object_closed.ply,
+                  metadata.json, evaluation.json
   logs/           JSONL structured logs
 ```
 
@@ -138,9 +139,9 @@ src/obj3d/cameras/    COLMAP SfM, camera models, report
 src/obj3d/reconstruction/  base.py contract + backends/photogrammetry
 src/obj3d/isolate/    mask support, visibility, plane, components, up axis
 src/obj3d/export/     GLB / OBJ+MTL / PLY, metadata, evaluation
-configs/              default.yaml + profiles/{cpu_light,gpu_standard,gpu_high}.yaml
+configs/              default.yaml + profiles/{cpu_light,gpu_standard,gpu_high,coverage66*}.yaml
 tests/                unit and integration tests on synthetic fixtures (offline)
-scripts/              fetch_weights.py
+scripts/              fetch_weights.py, mesh_report.py, alt_mesh.py
 tools/                COLMAP and other binaries (gitignored)
 output/               all stage artefacts (gitignored)
 datasets/             test data (gitignored)
@@ -169,3 +170,15 @@ P1 weights are Apache-2.0 (Grounding DINO tiny, SAM 2.1 small, DINOv2 small). Hu
 territory-restricted (not usable in the EU/UK/South Korea) and is P4 only. Third-party datasets stay
 out of git (`datasets/*`, except the provenance README); user photos in `data/` are read-only. This
 project is MIT-licensed (see `LICENSE`).
+
+## Watertight output and the verification artefact
+
+`output/final/object.glb` keeps one vertex per UV/normal corner, so a viewer's `is_watertight`
+can be `false` on a closed surface. Export measures topology on position-welded geometry
+(`geometry.watertight`, `boundary_edges`, `euler`) and writes `object_closed.ply`, a geometry-only,
+welded PLY: load that file to verify watertightness independently of texturing seams.
+
+`isolate.hole_fill` (off by default) can close boundary loops with an inferred centroid fan. Those
+faces are labelled `inferred: true` in `isolate/report.json` and `metadata.json`; they are not
+measured geometry. See `configs/profiles/coverage66_exhaustive.yaml` for the reported 66-view run
+and `docs/ARCHITECTURE.md` ("Watertight semantics").

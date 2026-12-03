@@ -185,7 +185,32 @@ class ColmapRunner:
         started = time.perf_counter()
         if matcher == "sequential":
             pairing = pycolmap.SequentialPairingOptions()
-            _apply(pairing, {"overlap": int(self.cfg.get("sequential_overlap", 10))}, applied)
+            _apply(
+                pairing,
+                {
+                    "overlap": int(self.cfg.get("sequential_overlap", 10)),
+                    "quadratic_overlap": bool(self.cfg.get("quadratic_overlap", True)),
+                },
+                applied,
+            )
+            if bool(self.cfg.get("loop_detection", False)):
+                vocab = self.cfg.get("vocab_tree_path")
+                if vocab and Path(str(vocab)).is_file():
+                    _apply(
+                        pairing,
+                        {
+                            "loop_detection": True,
+                            "loop_detection_period": int(self.cfg.get("loop_detection_period", 10)),
+                            "vocab_tree_path": str(vocab),
+                        },
+                        applied,
+                    )
+                else:
+                    warnings.append(
+                        "loop_detection requested but no vocab_tree_path file exists; sequential "
+                        "matching runs without loop closure (quadratic_overlap still enabled). "
+                        "Long-range loop pairs are therefore not matched."
+                    )
             pycolmap.match_sequential(
                 database, matching_options=matching, pairing_options=pairing,
                 device=self._pycolmap_device(pycolmap),

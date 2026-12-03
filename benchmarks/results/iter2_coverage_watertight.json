@@ -1,0 +1,1033 @@
+{
+  "schema_version": 1,
+  "iteration": 2,
+  "dataset_id": "ignatius",
+  "scene": "ignatius_66views_watertight",
+  "label": "66-view watertight result (iter2_coverage, Poisson trim 4.0 + visibility isolation + boundary-loop hole fill + indexed export) compared with the 20-view baseline (iter1c_tune, Poisson trim 6.0, open surface)",
+  "measured_at": "2026-12-06",
+  "method": "independent measurement of existing artefacts; the pipeline was NOT re-run",
+  "run_id": "iter2_coverage",
+  "provenance": {
+    "final_files": {
+      "evaluation.json": {
+        "bytes": 934,
+        "sha256": "13e226ace5425be26cf01e13b22b3d84149ed0f07dd10fec60bdde1dac129856"
+      },
+      "metadata.json": {
+        "bytes": 15051,
+        "sha256": "573e893d82d9744d754e079f5289e60c3273f7d6acb872e1f31b27721263eecf"
+      },
+      "object.glb": {
+        "bytes": 5895512,
+        "sha256": "ed9fc8789c1e7ba86f02501819ec19d825d43f3b4e712dfaa8c1564931f6b0f4"
+      },
+      "object.mtl": {
+        "bytes": 138,
+        "sha256": "d659c202ff3fbcca1c3c0d1e298c094f4bc5c3e5152d8773cbab6b912f2f6bb8"
+      },
+      "object.obj": {
+        "bytes": 17855945,
+        "sha256": "61c256223caa52f990900f7f6a87f60591fccbb65d0f70dd54307ccb220e09a4"
+      },
+      "object.ply": {
+        "bytes": 7706310,
+        "sha256": "c9f4be362e07c2c1c59864ce49fd161b1a4ea24fd497708488bdb4d9492440a2"
+      },
+      "object_texture_0.png": {
+        "bytes": 1721535,
+        "sha256": "9524e52944ccfaf9cc59b2445f2a63193d99546735f56e332f6aeb7ab8e7890d"
+      },
+      "stats.json": {
+        "bytes": 2177,
+        "sha256": "c101338255d0f6652c64b7c242a3a7e008eeee068d9b55a8f77b14ed9590956f"
+      }
+    },
+    "final_total_bytes": 33197602,
+    "viewer_files_excluded_from_sizes": {
+      "model-viewer.min.js": 955556,
+      "start_viewer.bat": 140,
+      "viewer.html": 1119,
+      "VIEWER.md": 360
+    },
+    "viewer_total_bytes": 957175,
+    "pipeline_recorded_source_sha256": "6bcb615ba670ed841d38477c6dd6d81d41d150a2c6171f3ae9bb2edaa4f4c8b9",
+    "source_obj_sha256": "6bcb615ba670ed841d38477c6dd6d81d41d150a2c6171f3ae9bb2edaa4f4c8b9",
+    "config_hash": "sha256:fae4b9d66823b2e3146eccc30ae59e7bcbff2ea7f1d6e7d4fd997f45c02cc1f1",
+    "declared_code_commit": "c0e4239",
+    "pipeline_repo": {
+      "repository": "DimonBel/3d-model-transformation",
+      "branch": "feat/watertight-coverage",
+      "publication_code_commit": "c0e4239",
+      "measurement_note": "Artefacts were produced by the local iteration-2 working tree before publication; the measurement checkout's git HEAD was 1b41fbf (the benchmark-results branch), so the declared_code_commit embedded in the old metadata (cbe3bbe) is from the orchestration repository and is not authoritative. This branch publishes the iteration-2 code at c0e4239; the measurements were not re-run on that commit."
+    },
+    "created_at": "2026-12-03T18:29:17Z",
+    "n_source_images": 66,
+    "source_hash_match": true
+  },
+  "geometry": {
+    "glb": {
+      "meshes": 1,
+      "vertices_glb": 173761,
+      "faces": 58120,
+      "vertices_if_non_indexed": 174360,
+      "bbox_min": [
+        -0.746545,
+        -1.429631,
+        -0.666872
+      ],
+      "bbox_max": [
+        0.746545,
+        1.429631,
+        0.666872
+      ],
+      "extents": [
+        1.493089,
+        2.859263,
+        1.333743
+      ],
+      "bbox_diagonal": 3.490497,
+      "area": 10.506448,
+      "watertight_trimesh": false,
+      "winding_consistent_trimesh": true
+    },
+    "topology_welded_glb": {
+      "vertices_welded": 29062,
+      "faces": 58120,
+      "edges_unique": 87180,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "boundary_loops": 0,
+      "components": 1,
+      "euler": 2,
+      "watertight": true,
+      "winding_consistent": true
+    },
+    "uv": {
+      "uv_array": [
+        173761,
+        2
+      ],
+      "texture_px": [
+        2048,
+        1206
+      ],
+      "faces": 58120,
+      "finite_uvs": 58120,
+      "positive_uv_area": 57621,
+      "inside_0_1": 58120,
+      "fraction_usable": 0.991414,
+      "uv_area_total": 0.355111,
+      "degenerate_faces": 499,
+      "texels": 2469888,
+      "atlas_utilisation": 0.355111,
+      "texels_per_face": 15.091
+    },
+    "metadata_claims": {
+      "vertices_merged": 29062,
+      "faces": 58120,
+      "watertight": true,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "components": 1,
+      "euler": 2
+    },
+    "hole_fill": {
+      "enabled": true,
+      "applied": true,
+      "inferred": true,
+      "method": "boundary_loop_fan",
+      "definition": "one centroid vertex per loop, fan triangles; the patch was never observed",
+      "loops_found": 10,
+      "loops_filled": 10,
+      "rim_walks": 10,
+      "unclosed_chains": 0,
+      "skipped": [],
+      "holes_before": 10,
+      "holes_after": 0,
+      "unclosed_chains_after": 0,
+      "boundary_edges_before": 203,
+      "boundary_edges_after": 0,
+      "faces_added": 203,
+      "vertices_added": 10,
+      "filled_fraction_of_output": 0.00349,
+      "filled_bbox": {
+        "min": [
+          0.0896,
+          -0.4963,
+          -0.1827
+        ],
+        "max": [
+          0.5685,
+          1.7155,
+          0.2495
+        ]
+      },
+      "watertight_before": false,
+      "watertight_after": true
+    },
+    "texture_metadata": {
+      "count": 1,
+      "max_size": 2048,
+      "coverage": 1.0,
+      "reprojected": false
+    },
+    "bounds": {
+      "min": [
+        -0.746545,
+        -1.429631,
+        -0.666872
+      ],
+      "max": [
+        0.746545,
+        1.429631,
+        0.666872
+      ],
+      "centre": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.493089,
+        2.859263,
+        1.333743
+      ]
+    },
+    "up": {
+      "world_up": [
+        -0.022269,
+        -0.995439,
+        0.09277
+      ],
+      "up_confidence": 0.7804,
+      "up_axis_estimated": true,
+      "applied": true
+    },
+    "units": {
+      "scale": "unscaled",
+      "metres_per_unit": null,
+      "output_up_axis": "Y"
+    }
+  },
+  "cameras": {
+    "reported": {
+      "n_input": 66,
+      "n_registered": 66,
+      "registered_fraction": 1.0,
+      "points3d": 51130,
+      "mean_reproj_err_px": 1.0983,
+      "median_of_image_means_px": 1.1637,
+      "p95_of_image_means_px": 1.3914,
+      "mean_track_length": 4.1665,
+      "mean_observations_per_image": 3227.77,
+      "components": {
+        "count": 1,
+        "sizes": [
+          66
+        ],
+        "largest": 66
+      },
+      "timings_s": {
+        "features_s": 64.08,
+        "matching_s": 2926.32,
+        "mapping_s": 152.97
+      },
+      "params": {
+        "camera_model": "OPENCV",
+        "matcher": "exhaustive",
+        "max_image_size": 1600,
+        "use_gpu": true,
+        "min_num_matches": 15,
+        "single_camera": true
+      },
+      "fallback_used": false
+    },
+    "derived": {
+      "cameras_total_s": 3143.37,
+      "matching_fraction_of_cameras": 0.9309
+    }
+  },
+  "isolation": {
+    "faces": {
+      "in": 58600,
+      "observed_out": 57917,
+      "out": 58120,
+      "filled_inferred": 203,
+      "removed_by_mask_vote": 0,
+      "removed_by_visibility": 659,
+      "removed_by_plane": 0,
+      "removed_by_components": 24,
+      "kept_fraction": 0.98834,
+      "filled_fraction_of_output": 0.00349
+    },
+    "components": {
+      "in": 10,
+      "out": 1,
+      "dropped": [
+        {
+          "index": 0,
+          "faces": 8,
+          "support": 0.7727,
+          "bbox": [
+            [
+              -0.3646,
+              1.2205,
+              -0.1917
+            ],
+            [
+              -0.3626,
+              1.2381,
+              -0.1904
+            ]
+          ],
+          "centroid": [
+            -0.3633,
+            1.2254,
+            -0.1913
+          ],
+          "kept": false,
+          "reason": "faces 8 < min_faces 500"
+        },
+        {
+          "index": 1,
+          "faces": 8,
+          "support": 0.7822,
+          "bbox": [
+            [
+              -0.3493,
+              1.2413,
+              -0.2044
+            ],
+            [
+              -0.3245,
+              1.2606,
+              -0.189
+            ]
+          ],
+          "centroid": [
+            -0.3402,
+            1.2468,
+            -0.1932
+          ],
+          "kept": false,
+          "reason": "faces 8 < min_faces 500"
+        },
+        {
+          "index": 7,
+          "faces": 2,
+          "support": 0.7879,
+          "bbox": [
+            [
+              0.1702,
+              0.1577,
+              -0.3621
+            ],
+            [
+              0.1915,
+              0.178,
+              -0.3621
+            ]
+          ],
+          "centroid": [
+            0.188,
+            0.1746,
+            -0.3621
+          ],
+          "kept": false,
+          "reason": "faces 2 < min_faces 500"
+        },
+        {
+          "index": 5,
+          "faces": 1,
+          "support": 0.197,
+          "bbox": [
+            [
+              0.3499,
+              1.6224,
+              -0.208
+            ],
+            [
+              0.4262,
+              1.6715,
+              -0.1487
+            ]
+          ],
+          "centroid": [
+            0.3923,
+            1.644,
+            -0.1685
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        },
+        {
+          "index": 6,
+          "faces": 1,
+          "support": 0.2424,
+          "bbox": [
+            [
+              0.4262,
+              1.5936,
+              -0.1487
+            ],
+            [
+              0.5116,
+              1.6641,
+              -0.0634
+            ]
+          ],
+          "centroid": [
+            0.4547,
+            1.6319,
+            -0.1203
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        },
+        {
+          "index": 3,
+          "faces": 1,
+          "support": 0.8636,
+          "bbox": [
+            [
+              0.2769,
+              -0.1293,
+              0.5643
+            ],
+            [
+              0.2772,
+              -0.1207,
+              0.5767
+            ]
+          ],
+          "centroid": [
+            0.277,
+            -0.1236,
+            0.5726
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        },
+        {
+          "index": 4,
+          "faces": 1,
+          "support": 0.8636,
+          "bbox": [
+            [
+              0.2769,
+              -0.1207,
+              0.5767
+            ],
+            [
+              0.2785,
+              -0.1114,
+              0.5852
+            ]
+          ],
+          "centroid": [
+            0.2774,
+            -0.1176,
+            0.5795
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        },
+        {
+          "index": 8,
+          "faces": 1,
+          "support": 0.8636,
+          "bbox": [
+            [
+              0.2754,
+              -0.1293,
+              0.5767
+            ],
+            [
+              0.2769,
+              -0.1207,
+              0.5852
+            ]
+          ],
+          "centroid": [
+            0.2764,
+            -0.1236,
+            0.5795
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        },
+        {
+          "index": 9,
+          "faces": 1,
+          "support": 0.8636,
+          "bbox": [
+            [
+              0.2769,
+              -0.1207,
+              0.5767
+            ],
+            [
+              0.2769,
+              -0.1207,
+              0.5767
+            ]
+          ],
+          "centroid": [
+            0.2769,
+            -0.1207,
+            0.5767
+          ],
+          "kept": false,
+          "reason": "faces 1 < min_faces 500"
+        }
+      ]
+    },
+    "mask_support": {
+      "masks": 66,
+      "votes_percentiles": {
+        "p5": 24.0,
+        "p25": 42.0,
+        "p50": 53.0,
+        "p75": 59.0,
+        "p95": 63.0
+      }
+    },
+    "visibility": {
+      "views": 66,
+      "votes_percentiles": {
+        "p5": 12.0,
+        "p25": 19.0,
+        "p50": 23.0,
+        "p75": 26.0,
+        "p95": 33.0
+      },
+      "resolution": 480
+    },
+    "plane": {
+      "plane": {
+        "normal": [
+          0.504945,
+          -0.029381,
+          -0.862651
+        ],
+        "offset": 0.275123,
+        "support": 0.1268,
+        "thickness": 0.035212,
+        "inliers": 22041
+      },
+      "candidate_faces": 6397,
+      "candidate_fraction": 0.1104,
+      "removed": false,
+      "reason": "support 0.127 < min_support 0.15"
+    },
+    "hold_fill": {
+      "enabled": true,
+      "applied": true,
+      "inferred": true,
+      "method": "boundary_loop_fan",
+      "definition": "one centroid vertex per loop, fan triangles; the patch was never observed",
+      "loops_found": 10,
+      "loops_filled": 10,
+      "rim_walks": 10,
+      "unclosed_chains": 0,
+      "skipped": [],
+      "holes_before": 10,
+      "holes_after": 0,
+      "unclosed_chains_after": 0,
+      "boundary_edges_before": 203,
+      "boundary_edges_after": 0,
+      "faces_added": 203,
+      "vertices_added": 10,
+      "filled_fraction_of_output": 0.00349,
+      "filled_bbox": {
+        "min": [
+          0.0896,
+          -0.4963,
+          -0.1827
+        ],
+        "max": [
+          0.5685,
+          1.7155,
+          0.2495
+        ]
+      },
+      "watertight_before": false,
+      "watertight_after": true
+    },
+    "mesh_quality": {
+      "observed": {
+        "vertices": 29052,
+        "faces": 57917,
+        "watertight": false,
+        "winding_consistent": true,
+        "boundary_edges": 203,
+        "nonmanifold_edges": 0,
+        "components": 1,
+        "euler": -8
+      },
+      "final": {
+        "vertices": 29062,
+        "faces": 58120,
+        "watertight": true,
+        "winding_consistent": true,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "components": 1,
+        "euler": 2
+      }
+    },
+    "unseen": {
+      "visibility_removed_faces": 659,
+      "visibility_removed_bbox": {
+        "min": [
+          -0.4196,
+          -0.4986,
+          -0.5043
+        ],
+        "max": [
+          0.5685,
+          1.7913,
+          0.6852
+        ]
+      },
+      "filled_inferred_faces": 203,
+      "filled_inferred_bbox": {
+        "min": [
+          0.0896,
+          -0.4963,
+          -0.1827
+        ],
+        "max": [
+          0.5685,
+          1.7155,
+          0.2495
+        ]
+      },
+      "note": "visibility_removed = faces that were never the nearest surface in any view (occluded, internal to the Poisson shell, or never photographed); filled_inferred = surfaces no camera observed, closed by a centroid fan and not measured",
+      "label": "proxy/qualitative, not ground truth"
+    },
+    "proxies": {
+      "background_contamination_proxy": 0.02058,
+      "definition": "fraction of observed (not hole-filled) faces projecting outside the mask in >=50% of mask views",
+      "label": "proxy, not ground truth"
+    },
+    "bbox_before": {
+      "min": [
+        -0.55834,
+        -1.08615,
+        -0.67603
+      ],
+      "max": [
+        0.86094,
+        1.79187,
+        0.79869
+      ],
+      "size": [
+        1.41928,
+        2.87802,
+        1.47472
+      ],
+      "centre": [
+        0.1513,
+        0.35286,
+        0.06133
+      ]
+    },
+    "bbox_after": {
+      "min": [
+        -0.55834,
+        -1.08615,
+        -0.67603
+      ],
+      "max": [
+        0.86094,
+        1.78244,
+        0.79869
+      ],
+      "size": [
+        1.41928,
+        2.86859,
+        1.47472
+      ],
+      "centre": [
+        0.1513,
+        0.34815,
+        0.06133
+      ]
+    },
+    "warnings": [
+      "10 boundary loop(s) were filled with inferred surfaces (203 faces, 0.00349 of the output); a filled hole is inferred, not measured"
+    ],
+    "independent_proxy": {
+      "label": "PROXY",
+      "method": "face-centroid projection into the 66 SAM masks; no occlusion test; in-sample (the same masks drove mask-vote isolation)",
+      "faces": 58120,
+      "views": 66,
+      "coverage_faces_ge2_views": 1.0,
+      "faces_outside_mask_ge50pct": 4572,
+      "contamination_fraction_of_eligible": 0.078665,
+      "mean_outside_fraction": 0.150395,
+      "per_view_inside_mask_fraction": {
+        "min": 0.7381,
+        "max": 0.9642,
+        "mean": 0.8616
+      },
+      "pipeline_reported": {
+        "background_contamination_proxy": 0.02058,
+        "definition": "fraction of observed (not hole-filled) faces projecting outside the mask in >=50% of mask views",
+        "label": "proxy, not ground truth"
+      },
+      "front_facing_only": {
+        "faces_with_ge2_front_facing_views": 57924,
+        "contamination_fraction": 0.157051
+      }
+    },
+    "contamination_divergence": {
+      "pipeline_pct": 2.058,
+      "independent_all_faces_pct": 7.867,
+      "independent_front_facing_pct": 15.705,
+      "per_view_projection_agreement": {
+        "pipeline_mean_inside_fraction": 0.8601,
+        "independent_mean_inside_fraction": 0.8616,
+        "note": "the two methods agree per view to ~0.2 pp, so the divergence is entirely in the visibility weighting, not in the projection"
+      },
+      "verdict": "NOT INDEPENDENTLY REPRODUCED. The pipeline's 2.06% counts a face only in views where it is the nearest surface (visibility votes p50 = 23 of 66); my projection-only proxies (7.87% all faces, 15.71% front-facing) cannot reproduce that filter, and a centroid z-buffer (9.11%) is too permissive (mean 50 visible views vs 23). Quote 2.06% as a pipeline proxy, not as a benchmark-verified number.",
+      "fix": "publish per-face visibility votes (or the per-face outside fraction) so the proxy can be recomputed from artefacts"
+    }
+  },
+  "performance": {
+    "stages": [
+      {
+        "stage": "ingest",
+        "runtime_s": 9.029,
+        "peak_rss_mb": 84.9,
+        "peak_vram_mb": 480.0,
+        "started_at": "2026-12-03T06:05:50Z",
+        "path": "datasets/stats.json"
+      },
+      {
+        "stage": "detect",
+        "runtime_s": 104.341,
+        "peak_rss_mb": 1522.9,
+        "peak_vram_mb": 3265.0,
+        "started_at": "2026-12-03T06:07:40Z",
+        "path": "detections/stats.json"
+      },
+      {
+        "stage": "cameras",
+        "runtime_s": 3143.499,
+        "peak_rss_mb": 10910.5,
+        "peak_vram_mb": 1774.0,
+        "started_at": "2026-12-03T07:21:02Z",
+        "path": "cameras/stats.json"
+      },
+      {
+        "stage": "identity",
+        "runtime_s": 46.626,
+        "peak_rss_mb": 991.0,
+        "peak_vram_mb": 357.0,
+        "started_at": "2026-12-03T07:29:38Z",
+        "path": "detections/stats_identity.json"
+      },
+      {
+        "stage": "identity_recheck",
+        "runtime_s": 3.259,
+        "peak_rss_mb": 245.2,
+        "peak_vram_mb": 161.0,
+        "started_at": "2026-12-03T07:29:44Z",
+        "path": "detections/stats_identity_recheck.json"
+      },
+      {
+        "stage": "segment",
+        "runtime_s": 34.931,
+        "peak_rss_mb": 1211.7,
+        "peak_vram_mb": 1085.0,
+        "started_at": "2026-12-03T07:30:35Z",
+        "path": "masks/stats.json"
+      },
+      {
+        "stage": "preprocess",
+        "runtime_s": 0.009,
+        "peak_rss_mb": 43.1,
+        "peak_vram_mb": 161.0,
+        "started_at": "2026-12-03T07:31:40Z",
+        "path": "datasets/stats_preprocess.json"
+      },
+      {
+        "stage": "reconstruct",
+        "runtime_s": 278.821,
+        "peak_rss_mb": 1049.6,
+        "peak_vram_mb": 550.0,
+        "started_at": "2026-12-03T07:36:36Z",
+        "path": "reconstructions/photogrammetry/stats.json"
+      },
+      {
+        "stage": "isolate",
+        "runtime_s": 13.12,
+        "peak_rss_mb": 408.8,
+        "peak_vram_mb": 162.0,
+        "started_at": "2026-12-03T07:40:45Z",
+        "path": "isolate/stats.json"
+      },
+      {
+        "stage": "export",
+        "runtime_s": 498.357,
+        "peak_rss_mb": 6547.8,
+        "peak_vram_mb": 212.0,
+        "started_at": "2026-12-03T18:29:18Z",
+        "path": "final/stats.json"
+      }
+    ],
+    "sum_runtime_s": 4131.992,
+    "peak_rss_mb": 10910.5,
+    "peak_vram_mb": 3265.0,
+    "evaluation_json": {
+      "stage_runtime_s": 457.191,
+      "peak_rss_mb": 6547.8,
+      "peak_vram_mb": 212.0,
+      "output_bytes": 33179440
+    },
+    "note": "cameras ran for real this time (3,143.5 s); the 20-view baseline reused its model",
+    "vram_peak_delta_mb": 3075.0,
+    "reconstruct": {
+      "backend": "photogrammetry",
+      "views": 66,
+      "considered": 66,
+      "num_points": 228540,
+      "num_vertices": 29306,
+      "num_faces": 58600,
+      "texture_count": 1,
+      "texture_pixels": 2469888,
+      "backend_runtime_s": 278.187,
+      "backend_peak_rss_mb": 1037.8,
+      "backend_peak_vram_mb": 550.0,
+      "dropped": 0
+    },
+    "recon_metadata": {
+      "mesh": {
+        "method": "poisson",
+        "vertices": 29306,
+        "faces": 58600
+      },
+      "dense": {
+        "enabled": true,
+        "source_images": "model",
+        "depth_range_mode": "colmap_per_view_sparse",
+        "depth_maps": 66,
+        "fusion_retry_min1": false,
+        "fused_points": 228540
+      },
+      "texture": {
+        "status": "ok",
+        "texture_pixels": 2469888,
+        "image_source": "image_undistorter(original colour images); masks are never baked into the colour images",
+        "uv_convention": {
+          "source": "colmap top-left normalized atlas UV",
+          "obj_flip_v": true
+        },
+        "obj": "reconstructions/photogrammetry/textured.obj",
+        "mtl": "reconstructions/photogrammetry/textured.mtl",
+        "png": "reconstructions/photogrammetry/textured.png"
+      }
+    }
+  },
+  "rendering": {
+    "status": "not measured",
+    "reason": "no offscreen renderer in this environment (pyrender/pyglet/Blender absent)"
+  },
+  "comparison_20_vs_66": {
+    "note": "20-view numbers are the frozen measurements in iter1_p1_ignatius.json (its exported GLB has since been overwritten by this 66-view result; its isolated_mesh.ply is still on disk and was re-measured for topology). 66-view numbers are measured here.",
+    "rows": {
+      "views": {
+        "20": 20,
+        "66": 66,
+        "delta_pct": 230.0
+      },
+      "faces": {
+        "20": 230741,
+        "66": 58120,
+        "delta_pct": -74.8
+      },
+      "vertices_welded": {
+        "20": 116701,
+        "66": 29062,
+        "delta_pct": -75.1
+      },
+      "vertices_exported_glb": {
+        "20": 166527,
+        "66": 173761,
+        "delta_pct": 4.3
+      },
+      "components": {
+        "20": 1,
+        "66": 1
+      },
+      "watertight": {
+        "20": false,
+        "66": true
+      },
+      "boundary_edges": {
+        "20": 2731,
+        "66": 0
+      },
+      "boundary_loops": {
+        "20": 22,
+        "66": 0
+      },
+      "euler": {
+        "20": -35,
+        "66": 2
+      },
+      "inferred_hole_fill_faces": {
+        "20": 0,
+        "66": 203,
+        "fraction_of_output": 0.00349
+      },
+      "contamination_pipeline_pct": {
+        "20": 2.913,
+        "66": 2.058
+      },
+      "contamination_independent_pct": {
+        "20": 3.017,
+        "66": 7.867,
+        "comparable": false,
+        "why": "the 66-view independent proxy disagrees with the pipeline's 2.06%; see isolation.contamination_divergence"
+      },
+      "cameras": {
+        "20": "20/20",
+        "66": "66/66"
+      },
+      "mean_reproj_err_px": {
+        "20": 0.8224,
+        "66": 1.0983,
+        "delta_pct": 33.5
+      },
+      "points3d": {
+        "20": 19184,
+        "66": 51130,
+        "delta_pct": 166.5
+      },
+      "mean_track_length": {
+        "20": 4.116,
+        "66": 4.1665
+      },
+      "atlas_px": {
+        "20": [
+          2048,
+          645
+        ],
+        "66": [
+          2048,
+          1206
+        ]
+      },
+      "texels_per_face": {
+        "20": 0.48,
+        "66": 15.091,
+        "note": "20-view value recomputed from the iter1 UV areas"
+      },
+      "uv_usable_fraction": {
+        "20": 0.986591,
+        "66": 0.991414
+      },
+      "degenerate_uv_faces": {
+        "20": 3094,
+        "66": 499
+      },
+      "bbox_extents": {
+        "20": [
+          1.423583,
+          2.964094,
+          1.901004
+        ],
+        "66": [
+          1.493089,
+          2.859263,
+          1.333743
+        ]
+      },
+      "surface_area": {
+        "20": 7.965075,
+        "66": 10.506448,
+        "delta_pct": 31.9
+      },
+      "faces_per_unit_area": {
+        "20": 28969.1,
+        "66": 5531.8,
+        "delta_pct": -80.9
+      },
+      "sfm_runtime_s": {
+        "20": "reused (0.16)",
+        "66": 3143.499
+      },
+      "reconstruct_s": {
+        "20": 97.808,
+        "66": 278.821,
+        "delta_pct": 185.1
+      },
+      "reconstruct_vram_mb": {
+        "20": 759.0,
+        "66": 550.0
+      },
+      "isolate_s": {
+        "20": 13.526,
+        "66": 13.12
+      },
+      "export_s": {
+        "20": 14.898,
+        "66": 498.357,
+        "delta_pct": 3245.1
+      },
+      "export_peak_rss_mb": {
+        "20": 645.1,
+        "66": 6547.8
+      },
+      "pipeline_total_s": {
+        "20": 189.677,
+        "66": 4131.992,
+        "comparable": false,
+        "why": "the 20-view run reused a cached SfM model; the 66-view run ran it (3,143.5 s)"
+      },
+      "glb_bytes": {
+        "20": 6662400,
+        "66": 5895512,
+        "delta_pct": -11.5
+      },
+      "final_total_bytes": {
+        "20": 44427052,
+        "66": 33197602,
+        "delta_pct": -25.3
+      }
+    }
+  },
+  "tradeoff_watertight_vs_detail": {
+    "statement": "the 66-view result is closed, not more detailed: 58,120 faces over 10.51 area units vs 230,741 over 7.97 in the 20-view result, i.e. 5.2x fewer faces per unit of surface. Closure came from a tighter Poisson trim (4.0 vs 6.0), visibility isolation and a 203-face inferred fill, not from extra detail.",
+    "face_density_ratio": 5.24,
+    "inferred_fraction_of_output": 0.00349,
+    "delaunay_alternative": {
+      "path": "work/textured_alt_delaunay/mesh.ply",
+      "faces": 306844,
+      "vertices": 254113,
+      "watertight": false,
+      "note": "the '307k open Delaunay' alternative, measured from the artefact; it keeps more surface but is open and 5.3x heavier than the shipped Poisson mesh"
+    }
+  },
+  "not_measured": {
+    "chamfer_distance": "no ground-truth mesh for Ignatius",
+    "f_score": "same",
+    "normal_consistency": "no reference normals",
+    "psnr_ssim_lpips": "no renderer; and no held-out views were excluded",
+    "held_out_metrics": "all 66 views were used (views.excluded = []), so every image-based number is in-sample",
+    "underside_accuracy": "the base/underside was never photographed; 203 faces (0.35%) are inferred and cannot be validated from images",
+    "watertightness_of_the_delivered_file": "true only after welding UV seams: trimesh's is_watertight on the GLB as loaded is False because the GLB carries 173,761 vertices for 58,120 faces"
+  },
+  "defects_recorded": [
+    "export took 498.4 s and 6.5 GB RSS for a 58,120-face / 5.9 MB GLB (log: load 18:20:59, rotated 18:21:01, done 18:29:18) - 33x slower and 10x heavier than the 20-view export of a 230,741-face mesh (14.9 s / 645 MB); the artefacts do not record which step dominated",
+    "the delivered GLB is nearly non-indexed (173,761 vertices for 174,360 corners, 99.7%), so trimesh.is_watertight(GLB) is False; watertightness is a property of the welded geometry",
+    "geometry.source and the isolate artefact paths are absolute Windows paths again (the 20-view fix used repository-relative paths)",
+    "metadata.method.code_commit is still the orchestration repo's hash (cbe3bbe), not the pipeline repo's",
+    "the pedestal/base is still present (plane not removed: support 0.127 < 0.15)",
+    "output/final/ contains 4 viewer files (956,674 B incl. model-viewer.min.js) that are not pipeline artefacts; they are excluded from every size metric here",
+    "reconstruct used Poisson trim 4.0 (20-view: 6.0) and a 1000 px dense pass, so the face-count difference is a config choice, not only the view count"
+  ]
+}

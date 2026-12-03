@@ -1,0 +1,45 @@
+# 66-view coverage run - exhaustive matching (the reported iteration-2 result).
+#
+# Why this exists: sequential matching (overlap 15 + quadratic) registered 66/66 but produced only
+# 17,006 sparse points with mean track length 3.68; the track-based identity recheck could then
+# accept only 28/66 views because the seed's 3D points are observed by just a few frames. COLMAP
+# loop detection needs a vocabulary tree that is not shipped. Exhaustive matching is the available
+# loop closure: 66 views = 2,145 pairs (feasible), and every frame can share tracks with every
+# other frame. Same feature budget as coverage66.yaml.
+cameras:
+  matcher: exhaustive
+  quadratic_overlap: true
+  loop_detection: false
+  feature:
+    max_image_size: 1600
+  min_registered_fraction: 0.5
+  max_mean_reprojection_error_px: 2.0
+
+preprocess:
+  max_views: 80
+
+ingest:
+  # Outdoor capture: sky and metal highlights clip 11-19 % of the frame in 8 views. The default
+  # 10 % gate protects texture quality; here the object mask bounds what is reconstructed, and
+  # the coverage gain outweighs sky clipping. Recorded, not hidden.
+  exposure_clip_fraction_max: 0.20
+
+reconstruction:
+  dense:
+    max_image_size: 1000
+    fusion:
+      max_image_size: 1000
+  mesh:
+    method: poisson
+    poisson_depth: 9
+    poisson_trim: 4.0
+    simplify_target_faces: 0
+
+isolate:
+  # The source Poisson shell is closed, but the visibility/near-surface filter opens 203 boundary
+  # edges where it removes faces no camera saw. Those loops are closed with inferred centroid fans
+  # (labelled in isolate/report.json and final/metadata.json). Nothing observed is modified.
+  hole_fill:
+    enabled: true
+    max_hole_edges: 5000
+    max_holes: 64

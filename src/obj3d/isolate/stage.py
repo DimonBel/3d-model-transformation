@@ -35,6 +35,7 @@ from ..io.index import Index
 from ..profiling.meter import Meter
 from ..profiling.stats import build_stats, utc_now, write_stats
 from .components import describe_components, face_components, select_components
+from .holes import fill_boundary_loops, mesh_quality
 from .io import bounds, load_textured, subset_faces, write_obj_triplet, write_ply
 from .plane import decide_removal, faces_on_plane, orient_towards, ransac_plane
 from .support import ViewFrame, build_frames, mask_support
@@ -212,16 +213,42 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     final_keep = np.zeros(len(faces), dtype=bool)
     final_keep[original_faces[local_keep]] = True
     isolated = subset_faces(mesh, final_keep)
+    observed_quality = mesh_quality(isolated)
+
+    # 4b. inferred hole filling (config-gated and labelled) ----------------------
+    hole_cfg = dict(section.get("hole_fill") or {})
+    hole_fill: dict[str, Any] = {
+        "enabled": bool(hole_cfg.get("enabled", False)),
+        "applied": False,
+        "inferred": True,
+        "method": "boundary_loop_fan",
+    }
+    final_mesh = isolated
+    if hole_fill["enabled"]:
+        filled = fill_boundary_loops(
+            isolated,
+            max_hole_edges=int(hole_cfg.get("max_hole_edges", 5000)),
+            max_holes=int(hole_cfg.get("max_holes", 64)),
+        )
+        final_mesh = filled.mesh
+        hole_fill.update(filled.info)
+        hole_fill["enabled"] = True
+        hole_fill["inferred"] = True
+    elif observed_quality["boundary_edges"] == 0:
+        hole_fill["reason"] = "mesh is already closed"
+    else:
+        hole_fill["reason"] = "disabled by config"
+    final_quality = mesh_quality(final_mesh)
 
     # 5. write artefacts (texture/UV preserved) ----------------------------------
     written = write_obj_triplet(
-        isolated,
+        final_mesh,
         loaded.texture,
         out_root,
         stem="isolated_textured",
         texture_name="isolated_texture_0.png",
     )
-    ply_path = write_ply(isolated, out_root / "isolated_mesh.ply")
+    ply_path = write_ply(final_mesh, out_root / "isolated_mesh.ply")
 
     # 6. up axis (F10) ------------------------------------------------------------
     plane_normal = plane.normal if plane is not None and plane_decision.get("removed") else None
@@ -251,7 +278,9 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     votes_ratio = support["inside"][surviving] / mask_views if len(surviving) else np.array([])
 
     faces_in = int(len(faces))
-    faces_out = int(len(surviving))
+    observed_faces = int(len(surviving))
+    faces_out = int(len(final_mesh.faces))
+    filled_faces = faces_out - observed_faces
     report = {
         "schema_version": 1,
         "created_at": utc_now(),
@@ -275,6 +304,7 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
             "plane": plane_cfg,
             "components": comp_cfg,
             "up": up_cfg,
+            "hole_fill": hole_cfg,
         },
         "mask_support": {
             "mask_views": int(support["mask_views"]),
@@ -298,25 +328,68 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
         },
         "faces": {
             "in": faces_in,
+            "observed_out": observed_faces,
             "out": faces_out,
+            "filled_inferred": filled_faces,
             "removed_by_mask_vote": int((~mask_ok).sum()),
             "removed_by_visibility": int((mask_ok & ~visible_ok).sum()),
             "removed_by_plane": int((mask_ok & visible_ok & plane_faces).sum()),
-            "removed_by_components": int(keep.sum() - faces_out),
-            "kept_fraction": round(faces_out / max(1, faces_in), 5),
+            "removed_by_components": int(keep.sum() - observed_faces),
+            "kept_fraction": round(observed_faces / max(1, faces_in), 5),
+            "filled_fraction_of_output": round(filled_faces / max(1, faces_out), 5),
+        },
+        "mesh_quality": {"observed": observed_quality, "final": final_quality},
+        "hole_fill": hole_fill,
+        "unseen": {
+            "visibility_removed_faces": int((mask_ok & ~visible_ok).sum()),
+            "visibility_removed_bbox": None
+            if not (mask_ok & ~visible_ok).any()
+            else {
+                "min": [
+                    round(float(v), 4)
+                    for v in centroids[mask_ok & ~visible_ok].min(axis=0)
+                ],
+                "max": [
+                    round(float(v), 4)
+                    for v in centroids[mask_ok & ~visible_ok].max(axis=0)
+                ],
+            },
+            "filled_inferred_faces": filled_faces,
+            "filled_inferred_bbox": hole_fill.get("filled_bbox"),
+            "note": (
+                "visibility_removed = faces that were never the nearest surface in any view "
+                "(occluded, internal to the Poisson shell, or never photographed); "
+                "filled_inferred = surfaces no camera observed, closed by a centroid fan and "
+                "not measured"
+            ),
+            "label": "proxy/qualitative, not ground truth",
         },
         "proxies": {
             "background_contamination_proxy": round(contamination, 5),
-            "definition": "fraction of surviving faces projecting outside the mask in >=50% of mask views",
+            "definition": (
+                "fraction of observed (not hole-filled) faces projecting outside the mask in "
+                ">=50% of mask views"
+            ),
             "label": "proxy, not ground truth",
         },
         "bbox_before": bounds(mesh),
-        "bbox_after": bounds(isolated),
+        "bbox_after": bounds(final_mesh),
         "up": up,
         "artefacts": {name: str(path) for name, path in written.items()} | {"ply": str(ply_path)},
-        "filtered": faces_out < faces_in,
+        "filtered": observed_faces < faces_in,
         "warnings": [] if loaded.has_uv else ["source mesh had no UVs; export will be untextured"],
     }
+    if hole_fill.get("applied"):
+        report["warnings"].append(
+            f"{hole_fill.get('loops_filled')} boundary loop(s) were filled with inferred surfaces "
+            f"({filled_faces} faces, {hole_fill.get('filled_fraction_of_output', 0)} of the output); "
+            "a filled hole is inferred, not measured"
+        )
+    if hole_fill.get("skipped"):
+        report["warnings"].append(
+            f"{len(hole_fill['skipped'])} boundary loop(s) were left open (size caps); "
+            "see hole_fill.skipped"
+        )
     if visibility is not None and visibility.skipped:
         report["warnings"].append(
             f"{len(visibility.skipped)} view(s) produced no usable z-buffer; their visibility was not "
@@ -333,6 +406,8 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
         counters={
             "faces_in": faces_in,
             "faces_out": faces_out,
+            "observed_faces_out": observed_faces,
+            "filled_faces": filled_faces,
             "components_in": int(len(components)),
             "components_out": int(len(selected)),
             "mask_views": int(support["mask_views"]),
@@ -342,7 +417,13 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
             "background_contamination_proxy": round(contamination, 5),
             "up_confidence": up.get("up_confidence"),
             "up_sources": up.get("sources"),
-            "filtered": faces_out < faces_in,
+            "watertight_before": observed_quality["watertight"],
+            "watertight_after": final_quality["watertight"],
+            "boundary_edges_before": observed_quality["boundary_edges"],
+            "boundary_edges_after": final_quality["boundary_edges"],
+            "hole_fill_applied": bool(hole_fill.get("applied")),
+            "holes_filled": int(hole_fill.get("loops_filled", 0) or 0),
+            "filtered": observed_faces < faces_in,
         },
         views_used=[frame.image_name for frame in mask_frames],
         views_excluded=sorted(excluded),
@@ -358,7 +439,9 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
     ctx.logger.info(
         STAGE,
         "done",
-        f"{faces_in} -> {faces_out} faces, {len(components)} -> {len(selected)} components, "
+        f"{faces_in} -> {faces_out} faces ({filled_faces} inferred), "
+        f"{len(components)} -> {len(selected)} components, "
+        f"watertight={final_quality['watertight']}, boundary_edges={final_quality['boundary_edges']}, "
         f"plane_removed={plane_decision.get('removed')}, up={up.get('up_confidence')}",
     )
     return StageResult(

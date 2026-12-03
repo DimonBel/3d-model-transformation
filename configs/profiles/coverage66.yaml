@@ -1,0 +1,33 @@
+# 66-view coverage run (iteration 2).
+#
+# 66 frames = every 4th frame of a 263-frame orbit. The 20-view baseline used only the first 20,
+# so the back of the object was never photographed; this profile trades per-view density for
+# angular coverage.
+#
+# 1600 px features + sequential matching (overlap 15, quadratic overlap). 66 views give 2,145
+# exhaustive pairs; sequential is cheaper. COLMAP loop detection needs a vocabulary tree, and no
+# vocab tree is shipped with this repository, so it stays off and cameras/report.json records
+# that long-range loop pairs were not matched.
+cameras:
+  matcher: sequential
+  sequential_overlap: 15
+  quadratic_overlap: true
+  loop_detection: false
+  feature:
+    max_image_size: 1600
+  min_registered_fraction: 0.5
+  max_mean_reprojection_error_px: 2.0
+
+preprocess:
+  max_views: 80                    # the default 60 would silently drop 6 of the 66 views
+
+reconstruction:
+  dense:
+    max_image_size: 1000
+    fusion:
+      max_image_size: 1000
+  mesh:
+    method: poisson
+    poisson_depth: 9
+    poisson_trim: 4.0              # more surface than trim 6 (compared in the benchmark notes)
+    simplify_target_faces: 0

@@ -273,6 +273,74 @@ def test_second_instance_accepted_pre_sfm_is_revoked() -> None:
     assert changed_views(identity, payload) == ["impostor.jpg"]
 
 
+def test_identity_propagates_through_accepted_views_not_only_the_seed() -> None:
+    """A 360 orbit: front views share no tracks with a back-facing seed but do with side views."""
+    recon = _Recon(
+        [
+            _Image("seed.jpg", [_Point2D(pid, (50, 40)) for pid in range(1, 7)]),
+            _Image(
+                "side.jpg",
+                [_Point2D(pid, (50, 40)) for pid in list(range(1, 7)) + list(range(7, 13))],
+            ),
+            _Image("front.jpg", [_Point2D(pid, (50, 40)) for pid in range(7, 13)]),
+        ],
+        {
+            **{pid: _Point3D((0.0, 0.0, 5.0)) for pid in range(1, 7)},
+            **{pid: _Point3D((0.5, 0.0, 5.0)) for pid in range(7, 13)},
+        },
+    )
+    identity = _identity_payload(
+        [
+            ("seed.jpg", ACCEPTED, BOX, 1.0),
+            ("side.jpg", AMBIGUOUS, BOX, 0.8),
+            ("front.jpg", AMBIGUOUS, BOX, 0.7),
+        ]
+    )
+    payload = recheck(
+        identity=identity,
+        candidates=_candidates_payload(["seed.jpg", "side.jpg", "front.jpg"]),
+        reconstruction=recon,
+        min_track_overlap=3,
+        min_box_agreement=0.5,
+    )
+    rows = {row["image_name"]: row for row in payload["views"]}
+    assert rows["side.jpg"]["decision"] == ACCEPTED
+    assert rows["side.jpg"]["recheck"]["seed_track_overlap"] == 6
+    assert rows["front.jpg"]["decision"] == ACCEPTED
+    # the front shares nothing with the seed's back-facing points, everything with the side view
+    assert rows["front.jpg"]["recheck"]["seed_track_overlap"] == 0
+    assert rows["front.jpg"]["recheck"]["track_overlap"] == 6
+    assert rows["front.jpg"]["recheck"]["accepted_via"] == "propagation"
+    assert rows["front.jpg"]["recheck"]["propagation_round"] >= 1
+    assert payload["recheck"]["newly_accepted_by_propagation"] == 1
+    assert payload["counts"]["newly_accepted"] == 2
+
+
+def test_propagation_can_be_disabled() -> None:
+    recon = _Recon(
+        [
+            _Image("seed.jpg", [_Point2D(pid, (50, 40)) for pid in range(1, 7)]),
+            _Image("front.jpg", [_Point2D(pid, (50, 40)) for pid in range(7, 13)]),
+        ],
+        {
+            **{pid: _Point3D((0.0, 0.0, 5.0)) for pid in range(1, 7)},
+            **{pid: _Point3D((0.5, 0.0, 5.0)) for pid in range(7, 13)},
+        },
+    )
+    identity = _identity_payload(
+        [("seed.jpg", ACCEPTED, BOX, 1.0), ("front.jpg", AMBIGUOUS, BOX, 0.7)]
+    )
+    payload = recheck(
+        identity=identity,
+        candidates=_candidates_payload(["seed.jpg", "front.jpg"]),
+        reconstruction=recon,
+        propagate=False,
+    )
+    row = next(row for row in payload["views"] if row["image_name"] == "front.jpg")
+    assert row["decision"] == REJECTED
+    assert payload["recheck"]["propagate"] is False
+
+
 def test_recheck_refuses_a_seed_without_3d_points() -> None:
     recon = _Recon([_Image("seed.jpg", [_Point2D(-1, (50, 40))])], _object_points())
     identity = _identity_payload([("seed.jpg", ACCEPTED, BOX, 1.0)])

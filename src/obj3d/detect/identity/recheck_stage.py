@@ -49,6 +49,8 @@ def run(cfg, ctx, *, force: bool = False) -> StageResult:
 
     min_track_overlap = int(recheck_cfg.get("min_track_overlap", 3))
     min_box_agreement = float(recheck_cfg.get("min_box_agreement", 0.5))
+    propagate = bool(recheck_cfg.get("propagate", True))
+    max_rounds = int(recheck_cfg.get("max_rounds", 6))
 
     with Meter() as meter:
         payload = recheck(
@@ -57,6 +59,8 @@ def run(cfg, ctx, *, force: bool = False) -> StageResult:
             reconstruction=reconstruction,
             min_track_overlap=min_track_overlap,
             min_box_agreement=min_box_agreement,
+            propagate=propagate,
+            max_rounds=max_rounds,
         )
     changed = changed_views(identity, payload)
     accepted = accepted_names(payload)
@@ -71,11 +75,15 @@ def run(cfg, ctx, *, force: bool = False) -> StageResult:
             "params": {
                 "min_track_overlap": min_track_overlap,
                 "min_box_agreement": min_box_agreement,
+                "propagate": propagate,
+                "max_rounds": max_rounds,
                 "forced": bool(force),
             },
             "counts": payload["counts"],
             "changed": changed,
             "seed_object_points": payload["recheck"]["seed_object_points"],
+            "accepted_object_points": payload["recheck"].get("accepted_object_points"),
+            "rounds_run": payload["recheck"].get("rounds_run"),
             "views": [
                 {
                     "view_id": row.get("view_id"),
@@ -106,6 +114,11 @@ def run(cfg, ctx, *, force: bool = False) -> StageResult:
             "seed_object_points": payload["recheck"]["seed_object_points"],
             "min_track_overlap": min_track_overlap,
             "min_box_agreement": min_box_agreement,
+            "propagate": propagate,
+            "max_rounds": max_rounds,
+            "rounds_run": payload["recheck"].get("rounds_run"),
+            "accepted_object_points": payload["recheck"].get("accepted_object_points"),
+            "newly_accepted_by_propagation": payload["recheck"].get("newly_accepted_by_propagation"),
             "forced": bool(force),
             "sparse_model_dir": str(sparse_dir),
         },

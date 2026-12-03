@@ -66,3 +66,21 @@ def test_hash_changes_with_ingest_parameters_and_exclusions() -> None:
 def test_exclude_views_must_be_strings() -> None:
     with pytest.raises(ConfigError, match="exclude_views"):
         load_config(overrides={"run": {"exclude_views": [1, 2]}}, use_local=False)
+
+
+def test_coverage66_profile_enables_the_iteration2_switches() -> None:
+    cfg = load_config(profile="coverage66_exhaustive", use_local=False)
+    assert cfg.get("cameras.matcher") == "exhaustive"
+    assert cfg.get("cameras.quadratic_overlap") is True
+    assert cfg.get("identity.recheck.propagate") is True
+    assert cfg.get("isolate.hole_fill.enabled") is True
+    assert cfg.get("reconstruction.mesh.poisson_trim") == 4.0
+    # PR #31's hard polarity gate must survive the profile merge
+    assert cfg.get("reconstruction.dense.fusion.mask_smoke_min_ratio") == 0.80
+
+
+def test_hole_fill_is_off_in_the_default_config() -> None:
+    cfg = load_config(use_local=False)
+    assert cfg.get("isolate.hole_fill.enabled") is False
+    assert cfg.get("identity.recheck.propagate") is True
+    assert cfg.get("cameras.loop_detection") is False

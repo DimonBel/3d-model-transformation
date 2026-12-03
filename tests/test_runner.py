@@ -287,3 +287,24 @@ def test_pose_check_rejects_a_transposed_rotation(tmp_path, ctx_factory) -> None
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(StageError, match="pose check failed"):
         build_input(ctx.config, ctx, backend_name="photogrammetry", min_views=2)
+
+
+# -- meshing method alias -----------------------------------------------------------------------
+
+
+def test_delaunay_alias_resolves_to_dense_delaunay() -> None:
+    from obj3d.reconstruction.runner import normalise_mesh_method
+
+    config = {"mesh": {"method": "delaunay", "poisson_depth": 9}}
+    aliases = normalise_mesh_method(config)
+    assert config["mesh"]["method"] == "delaunay_dense"
+    assert aliases == {"mesh.method": "delaunay -> delaunay_dense"}
+
+
+def test_other_mesh_methods_are_untouched() -> None:
+    from obj3d.reconstruction.runner import normalise_mesh_method
+
+    for method in ("poisson", "delaunay_dense", "delaunay_sparse", "advancing_front", "auto"):
+        config = {"mesh": {"method": method}}
+        assert normalise_mesh_method(config) == {}
+        assert config["mesh"]["method"] == method
