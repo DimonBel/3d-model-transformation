@@ -19,6 +19,7 @@ Nothing is removed silently: every stage's face count and reason is in the repor
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,14 @@ from .visibility import keep_mask as visibility_keep
 from .visibility import zbuffer_visibility
 
 STAGE = "isolate"
+
+
+def _sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(chunk), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _percentiles(values: np.ndarray) -> dict[str, float]:
@@ -250,6 +259,7 @@ def run(cfg: Config, ctx: RunContext, *, force: bool = False) -> StageResult:
         "method": "mask_vote + zbuffer_visibility + plane + component_support",
         "source": {
             "mesh": str(mesh_path),
+            "sha256": _sha256_file(mesh_path),
             "kind": mesh_kind,
             "faces": faces_in,
             "vertices": int(len(vertices)),

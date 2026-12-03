@@ -101,7 +101,13 @@ def build_evaluation(
             "faces": geometry.get("faces"),
             "is_watertight": geometry.get("is_watertight"),
         },
-        "rendering": {"psnr": None, "ssim": None, "texture_coverage": texture.get("coverage")},
+        "rendering": {
+            "psnr": None,
+            "ssim": None,
+            "texture_coverage": texture.get("coverage"),
+            "texture_coverage_is_proxy": True,
+            "texture_coverage_detail": texture.get("coverage_detail"),
+        },
         "performance": dict(performance),
         "notes": list(notes),
     }

@@ -142,9 +142,37 @@ def test_pipeline_runtime_sums_the_real_stage_stats_locations(tmp_path) -> None:
     (tmp_path / "masks" / "stats.json").write_text(
         json.dumps({"stage": "segment", "runtime_s": 4.5}), encoding="utf-8"
     )
-    total, per_stage = _pipeline_runtime(tmp_path)
+    total, per_stage, flags = _pipeline_runtime(tmp_path)
     assert total == 15.0
     assert per_stage == {"ingest": 10.5, "segment": 4.5}
+    assert flags["ingest"] == {"reused": False, "skipped": False}
+
+
+def test_pipeline_runtime_includes_identity_and_excludes_reused_stages(tmp_path) -> None:
+    """F6: a reused 0.16 s cameras stage must not stand in for the unmeasured SfM time."""
+    from obj3d.export.stage import _pipeline_runtime
+
+    for sub in ("detections", "cameras", "isolate"):
+        (tmp_path / sub).mkdir(parents=True)
+    (tmp_path / "detections" / "stats_identity.json").write_text(
+        json.dumps({"stage": "identity", "runtime_s": 120.0, "counters": {}}), encoding="utf-8"
+    )
+    (tmp_path / "detections" / "stats_identity_recheck.json").write_text(
+        json.dumps({"stage": "identity_recheck", "runtime_s": 5.0, "counters": {}}), encoding="utf-8"
+    )
+    (tmp_path / "cameras" / "stats.json").write_text(
+        json.dumps({"stage": "cameras", "runtime_s": 0.16, "counters": {"reused": True}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "isolate" / "stats.json").write_text(
+        json.dumps({"stage": "isolate", "runtime_s": 10.0, "counters": {}}), encoding="utf-8"
+    )
+    total, per_stage, flags = _pipeline_runtime(tmp_path)
+    assert per_stage["identity"] == 120.0
+    assert per_stage["identity_recheck"] == 5.0
+    assert per_stage["cameras"] == 0.16  # recorded, but...
+    assert flags["cameras"]["reused"] is True
+    assert total == 135.0  # ...excluded from the measured total (120 + 5 + 10)
 
 
 def test_git_commit_returns_null_and_reason_outside_a_checkout(tmp_path) -> None:
@@ -306,7 +334,8 @@ def test_export_from_reconstruction_labels_pre_isolation(cube_ply, ctx_factory) 
     run(ctx.config, ctx)
     metadata = json.loads((ctx.output_root / "final" / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["geometry"]["after_isolation"] is False
-    assert metadata["geometry"]["source"].replace("\\", "/").endswith("photogrammetry/mesh.ply")
+    # delivered provenance is output-relative, never the absolute checkout path (F5)
+    assert metadata["geometry"]["source"] == "reconstructions/photogrammetry/mesh.ply"
     assert metadata["geometry"]["source_kind"] == "photogrammetry:mesh"
     assert metadata["method"]["pipeline"] == "photogrammetry_pre_isolation"
     assert any("isolation has not run" in w for w in metadata["warnings"])
@@ -314,16 +343,30 @@ def test_export_from_reconstruction_labels_pre_isolation(cube_ply, ctx_factory) 
 
 
 def test_export_from_reconstruction_prefers_isolated_mesh(cube_ply, ctx_factory) -> None:
+    import hashlib
+
     ctx = ctx_factory()
     recon = ctx.output_root / "reconstructions" / "photogrammetry"
     recon.mkdir(parents=True)
-    (recon / "mesh.ply").write_bytes(cube_ply.read_bytes())
-    (recon / "isolated_mesh.ply").write_bytes(cube_ply.read_bytes())
-    # after_isolation is claimed only when the isolate report says it really filtered geometry
+    mesh_bytes = cube_ply.read_bytes()
+    (recon / "mesh.ply").write_bytes(mesh_bytes)
+    (recon / "isolated_mesh.ply").write_bytes(mesh_bytes)
+    # F4: after_isolation follows the resolved artefact. An isolate run that kept every face
+    # still produced a post-isolation artefact; ``filtered`` is recorded separately.
     isolate = ctx.output_root / "isolate"
     isolate.mkdir(parents=True)
     (isolate / "report.json").write_text(
-        json.dumps({"filtered": True, "method": "test", "faces": {"in": 12, "out": 10}}),
+        json.dumps(
+            {
+                "filtered": False,
+                "method": "test",
+                "source": {
+                    "mesh": str(recon / "mesh.ply"),
+                    "sha256": hashlib.sha256(mesh_bytes).hexdigest(),
+                },
+                "faces": {"in": 12, "out": 12},
+            }
+        ),
         encoding="utf-8",
     )
     ctx.config.data["export"].pop("source_mesh", None)
@@ -332,10 +375,40 @@ def test_export_from_reconstruction_prefers_isolated_mesh(cube_ply, ctx_factory)
     run(ctx.config, ctx)
     metadata = json.loads((ctx.output_root / "final" / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["geometry"]["after_isolation"] is True
-    assert metadata["geometry"]["source"].endswith("isolated_mesh.ply")
+    assert metadata["geometry"]["isolation_filtered"] is False
+    assert metadata["geometry"]["source"] == "reconstructions/photogrammetry/isolated_mesh.ply"
     assert metadata["geometry"]["source_kind"] == "photogrammetry:isolated_mesh"
     assert metadata["method"]["pipeline"] == "photogrammetry_isolated"
     assert not any("isolation has not run" in w for w in metadata["warnings"])
+
+
+def test_export_rejects_a_stale_isolate_report(cube_ply, ctx_factory) -> None:
+    """F5: an isolated artefact whose report no longer matches its source must not ship."""
+    from obj3d.errors import StageError
+
+    ctx = ctx_factory()
+    recon = ctx.output_root / "reconstructions" / "photogrammetry"
+    recon.mkdir(parents=True)
+    mesh_bytes = cube_ply.read_bytes()
+    (recon / "mesh.ply").write_bytes(mesh_bytes)
+    (recon / "isolated_mesh.ply").write_bytes(mesh_bytes)
+    isolate = ctx.output_root / "isolate"
+    isolate.mkdir(parents=True)
+    (isolate / "report.json").write_text(
+        json.dumps(
+            {
+                "filtered": False,
+                "method": "test",
+                "source": {"mesh": str(recon / "mesh.ply"), "sha256": "0" * 64},
+                "faces": {"in": 12, "out": 12},
+            }
+        ),
+        encoding="utf-8",
+    )
+    ctx.config.data["export"].pop("source_mesh", None)
+    ctx.config.data["export"]["source"] = "reconstruction"
+    with pytest.raises(StageError, match="does not match the exported artefact"):
+        run(ctx.config, ctx)
 
 
 def test_export_missing_reconstruction_artefact_keeps_final_untouched(ctx_factory) -> None:
@@ -379,3 +452,23 @@ def test_estimate_up_is_deterministic() -> None:
     a = estimate_up(slab, seed=0)
     b = estimate_up(slab, seed=0)
     assert a == b
+
+
+def test_texture_coverage_reports_nondegenerate_faces_not_only_vertices() -> None:
+    """F9: a collapsed UV triangle must lower the non-degenerate face fraction."""
+    from obj3d.export.stage import _texture_coverage
+
+    vertices = np.array(
+        [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [2, 0, 0], [1, 1, 0]], dtype=float
+    )
+    faces = np.array([[0, 1, 2], [3, 4, 5]])
+    uv = np.array([[0, 0], [1, 0], [0, 1], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]])
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+    mesh.visual = trimesh.visual.TextureVisuals(uv=uv)
+    detail = _texture_coverage(mesh, texture=object())
+    assert detail is not None
+    assert detail["uv_inside_fraction"] == 1.0
+    assert detail["degenerate_uv_faces"] == 1
+    assert detail["nondegenerate_uv_face_fraction"] == pytest.approx(0.5, abs=1e-4)
+    assert detail["atlas_utilisation"] is not None
+    assert "proxy" in detail["method"]
