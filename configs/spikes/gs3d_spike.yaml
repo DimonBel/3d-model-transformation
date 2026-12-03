@@ -1,0 +1,92 @@
+# gs3d spike configuration (P3 experiment) — *not* an obj3d config.
+#
+# Read by `gs3d train --scene S --config configs/spikes/gs3d_spike.yaml` (thesis repo
+# DimonBel/UTM_Thesis @ d85e628, package 3d_gaussian/, installed in
+# third_party/UTM_Thesis/.venv-gs3d). obj3d's own loader never reads this file: it lives under
+# configs/spikes/ so that the spike settings are versioned next to the pipeline that spawns it.
+#
+# Derived from the upstream files at that commit:
+#   configs/default.yaml        -> all keys, defaults unchanged unless noted below
+#   configs/fast.yaml           -> mac.* rasterizer speed profile (fp16 alpha, tile 8)
+#   configs/ignatius_object.yaml-> object mode + export pruning for a turntable-style capture
+# Deliberate deviations for our 4 GB GTX 1650 SUPER, each with its reason:
+#   train.device: cuda    upstream default is `auto`, and select_device("auto") returns **cpu**
+#                         on any non-Apple machine (gs3d/trainer.py:24-27). Without this key the
+#                         run silently trains on the i3-10100.
+#   model.sh_degree: 1    spike constraint (SH 0-1): 23 floats/Gaussian instead of 59 -> smaller
+#                         Adam state on a 4 GB card. Not a quality setting we claim anything about.
+#   mac.backend: torch    explicit: resolve_backend("auto") would pick "torch" here anyway
+#                         (metal_raster.available() is False off-Apple), but being explicit keeps
+#                         the Apple code path out of the run.
+#   mac.max_gaussians    200k, the upstream object-mode cap (ignatius_object.yaml:40), not 300k.
+#
+# Measured spike: 2,500 iterations, the upstream object-mode reference length. The wrapper
+# (scripts/gs3d_spike_run.py) rescales position_lr_max_steps, save/test iterations and
+# densify.until_iter when --iterations is overridden, so this YAML and the measured command agree.
+
+data:
+  max_side: 480            # training resolution (long side); 1920x1080 views -> 480x270
+  test_every: 8            # every 8th view held out -> 3 test / 17 train of the 20-view scene
+
+model:
+  sh_degree: 1             # see header
+
+train:
+  iterations: 2500         # upstream object-mode reference length; the measured spike
+  device: cuda             # THE key this spike exists to verify
+  seed: 0
+  background: [0.5, 0.5, 0.5]
+  lambda_dssim: 0.2
+  aniso_weight: 0.0
+  aniso_max_ratio: 10.0
+  masked_loss: true        # ignored in object mode (gs3d/trainer.py:137), kept for clarity
+  position_lr_init: 0.00016
+  position_lr_final: 0.0000016
+  position_lr_max_steps: 2500
+  feature_lr: 0.0025
+  opacity_lr: 0.025
+  scaling_lr: 0.005
+  rotation_lr: 0.001
+  sh_increase_interval: 1000
+  log_interval: 100
+  save_iterations: [2500]
+  test_iterations: [2500]
+
+object:
+  enabled: true            # start from object SfM points; background trained transparent
+  init_min_fraction: 0.5   # 20 views, masks from obj3d SAM2 (not rembg): keep the lenient vote
+  init_min_views: 3
+  alpha_weight: 0.02       # upstream best value on Ignatius (ignatius_object.yaml:32)
+  min_mask_consistency: 0.5
+  random_background: true
+
+densify:
+  enabled: true
+  from_iter: 300
+  until_iter: 1250         # half of 2500, as in configs/ignatius_fast.yaml (300/1250 of 2500)
+  interval: 100
+  grad_threshold: 0.0002
+  percent_dense: 0.01
+  min_opacity: 0.005
+  opacity_reset_interval: 3000
+  opacity_reset_enabled: true
+
+postprocess:
+  min_opacity: 0.005
+  outlier_k: 16            # object capture: drop isolated floaters
+  outlier_std_ratio: 3.0
+  crop_percentile: 0.0
+  max_gaussians: 0         # no extra cap at export (densification already stops at 200k)
+  mask_min_support: 2      # keep a Gaussian only if >= 2 train views put it on an object pixel
+  min_view_fraction: 0.0
+  max_world_scale_extent: 0.1
+
+mac:
+  backend: torch
+  max_gaussians: 200000
+  tile_size: 8
+  max_per_tile: 8192
+  chunk_budget: 32768
+  slice_k: 128
+  fp16: true               # fp16 alpha math, fp32 accumulation (upstream-verified)
+  fp16_grads: false        # fp16 backward costs 0.84 dB and hurts densification
