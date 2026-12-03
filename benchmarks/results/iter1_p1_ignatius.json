@@ -1,0 +1,660 @@
+{
+  "schema_version": 2,
+  "iteration": 1,
+  "dataset_id": "ignatius",
+  "scene": "ignatius_20views",
+  "label": "P1 baseline (photogrammetry: COLMAP + dense MVS + Poisson + mask/visibility/component isolation + export), measured after the PR #31 export fix",
+  "measured_at": "2026-12-06",
+  "method": "independent measurement of existing artefacts; the pipeline was NOT re-run",
+  "run_id": "iter1c_tune",
+  "provenance": {
+    "final_files": {
+      "object.glb": {
+        "bytes": 6662400,
+        "sha256": "5b46fc11256b5a556cc1b6d50a43f7c085224d9583568257244fa47fe1c0549c"
+      },
+      "object.obj": {
+        "bytes": 27531081,
+        "sha256": "bbbd88bce8a1ee34aa5b53e05dd8df85e753481482773f7be83a5b58738578f7"
+      },
+      "object.mtl": {
+        "bytes": 138,
+        "sha256": "d659c202ff3fbcca1c3c0d1e298c094f4bc5c3e5152d8773cbab6b912f2f6bb8"
+      },
+      "object.ply": {
+        "bytes": 9661024,
+        "sha256": "dad48d307cf5729395cc554e6563f12bdd4864aed76fc3c02c2e8852565f7026"
+      },
+      "object_texture_0.png": {
+        "bytes": 561671,
+        "sha256": "5c4f848ac64eaeee5daa5b513a01bb8825ee19a25d41e9a12004dba011a72216"
+      },
+      "metadata.json": {
+        "bytes": 6636,
+        "sha256": "3b7a51a138c454d0bd237b79e130e107a244b7bfc01b0bea4b1fd8d3229e3a4e"
+      },
+      "evaluation.json": {
+        "bytes": 2755,
+        "sha256": "ef3f89081e57934c426eeb35d90c3c504ca5bdaa3167a53bfc499857e321e92a"
+      },
+      "stats.json": {
+        "bytes": 1347,
+        "sha256": "47aadf1f443321005e872fccaed47b627bc024418500dafe19b364e45e4e58ea"
+      }
+    },
+    "pipeline_recorded_source_sha256": "5ab76525fc550dce8fcc8522d0fa4f1645f4569442ad0410a06be7f030360b92",
+    "source_obj_sha256": "5ab76525fc550dce8fcc8522d0fa4f1645f4569442ad0410a06be7f030360b92",
+    "source_hash_match": true,
+    "pipeline": {
+      "backend": "photogrammetry",
+      "backend_version": null,
+      "pipeline": "photogrammetry_isolated",
+      "contract_version": "1.2.0",
+      "config_hash": "sha256:5bbf94c78fc0829eaaa38fb3291ff76b59a00a231a844504b9b5964aa4bdaf76",
+      "code_commit": "ab6589fc0cd5",
+      "code_commit_source": "git rev-parse --short=12 HEAD in the pipeline checkout",
+      "code_commit_repository": "3d-model-transformation",
+      "code_commit_error": null
+    },
+    "config_hash": "sha256:5bbf94c78fc0829eaaa38fb3291ff76b59a00a231a844504b9b5964aa4bdaf76",
+    "run_config_hash": "sha256:894a2e0fdcb6b9f416d15ffc0d327c061bacbe0da53a1adb1d4d58d6781d78fd",
+    "versions": {
+      "python": "3.12.10",
+      "platform": "Windows-10",
+      "obj3d": "0.1.0",
+      "numpy": "2.5.4",
+      "trimesh": "5.2.2",
+      "torch": "2.9.1+cu126",
+      "cv2": "5.1.0"
+    },
+    "dataset": {
+      "id": "ignatius",
+      "images": "000001.jpg .. 000020.jpg",
+      "n_views": 20,
+      "image_dir": "D:\\UNI\\THESIS\\obj3d-agents\\datasets\\ignatius\\images"
+    },
+    "artefact_root": "output/final (delivered) + output/iter1c_tune (run root)",
+    "measured_by": "benchmarks/results/iter1_p1_ignatius_measure.py (trimesh/numpy/PIL from an unrelated venv, no pipeline imports)",
+    "pipeline_repo": {
+      "path": "D:/UNI/THESIS/3d-model-transformation",
+      "branch": "feat/p1-pipeline",
+      "head": "ab6589f",
+      "dirty_files_at_measurement": 0,
+      "pull_request": "#31 (export fix: indexed vertices, honest coverage/runtime)",
+      "note": "the tree was clean at measurement, so this commit pins the code that produced the artefacts"
+    },
+    "export_config_hash": "sha256:5bbf94c78fc0829eaaa38fb3291ff76b59a00a231a844504b9b5964aa4bdaf76"
+  },
+  "geometry": {
+    "glb": {
+      "meshes": 1,
+      "vertices": 166527,
+      "faces": 230741,
+      "vertices_is_3x_faces": false,
+      "uv": [
+        166527,
+        2
+      ],
+      "texture_px": [
+        2048,
+        645
+      ],
+      "is_watertight": false,
+      "winding_consistent": true,
+      "bbox_min": [
+        -0.711791,
+        -1.482047,
+        -0.950502
+      ],
+      "bbox_max": [
+        0.711791,
+        1.482047,
+        0.950502
+      ],
+      "extents": [
+        1.423583,
+        2.964094,
+        1.901004
+      ],
+      "bbox_diagonal": 3.798191,
+      "area": 7.965075,
+      "volume_convex": 3.176359
+    },
+    "uv_faces": {
+      "faces": 230741,
+      "finite_uvs": 230741,
+      "positive_uv_area": 227647,
+      "inside_0_1": 230741,
+      "fraction_usable": 0.986591,
+      "uv_area_total": 0.083879,
+      "uv_area_min": 1e-12
+    },
+    "isolated_mesh_ply": {
+      "vertices": 662614,
+      "faces": 230741,
+      "extents": [
+        1.337265,
+        2.969921,
+        2.375526
+      ],
+      "is_watertight": false
+    },
+    "components_after_welding": {
+      "vertices_before": 662614,
+      "vertices_after_merge": 116701,
+      "count": 1,
+      "count_ge_0p1pct_area": 1,
+      "largest_area_fraction": 1.0,
+      "faces_per_component_top5": [
+        230741
+      ]
+    },
+    "glb_components_after_welding": {
+      "vertices_after_merge": 116694,
+      "count": 1,
+      "largest_face_fraction": 1.0
+    }
+  },
+  "isolation": {
+    "reported": {
+      "method": "mask_vote + zbuffer_visibility + plane + component_support",
+      "faces_in": 232890,
+      "faces_out": 230741,
+      "faces_removed": 2149,
+      "faces_removed_fraction": 0.009228,
+      "components_in": 31,
+      "components_out": 1,
+      "plane_removed": false,
+      "background_contamination_proxy": 0.02913,
+      "support_mean_p50": 19.0,
+      "mask_support_percentiles": {
+        "p5": 11.0,
+        "p25": 17.0,
+        "p50": 19.0,
+        "p75": 20.0,
+        "p95": 20.0
+      }
+    },
+    "independent_proxy": {
+      "label": "PROXY",
+      "method": "face-centroid projection into the 20 SAM masks; no occlusion test; in-sample (the same masks drove mask-vote isolation)",
+      "faces": 230741,
+      "views": 20,
+      "faces_projecting_into_any_image_ge2_views": 230741,
+      "coverage_of_faces": 1.0,
+      "faces_outside_mask_ge50pct": 6962,
+      "contamination_fraction_of_eligible": 0.030172,
+      "contamination_fraction_of_all_faces": 0.030172,
+      "mean_outside_fraction": 0.085021,
+      "front_facing_only": {
+        "faces_with_ge2_front_facing_views": 229607,
+        "contamination_fraction": 0.042621
+      },
+      "per_view": [
+        {
+          "image_name": "000001.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 205806,
+          "inside_mask_fraction": 0.891935
+        },
+        {
+          "image_name": "000002.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 206941,
+          "inside_mask_fraction": 0.896854
+        },
+        {
+          "image_name": "000003.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 196592,
+          "inside_mask_fraction": 0.852003
+        },
+        {
+          "image_name": "000004.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 203944,
+          "inside_mask_fraction": 0.883865
+        },
+        {
+          "image_name": "000005.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 201300,
+          "inside_mask_fraction": 0.872407
+        },
+        {
+          "image_name": "000006.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 201444,
+          "inside_mask_fraction": 0.873031
+        },
+        {
+          "image_name": "000007.jpg",
+          "projected_inside_image": 230741,
+          "inside_mask": 216274,
+          "inside_mask_fraction": 0.937302
+        },
+        {
+          "image_name": "000008.jpg",
+          "projected_inside_image": 230288,
+          "inside_mask": 204418,
+          "inside_mask_fraction": 0.887662
+        },
+        {
+          "image_name": "000009.jpg",
+          "projected_inside_image": 228505,
+          "inside_mask": 210285,
+          "inside_mask_fraction": 0.920264
+        },
+        {
+          "image_name": "000010.jpg",
+          "projected_inside_image": 225243,
+          "inside_mask": 193392,
+          "inside_mask_fraction": 0.858593
+        },
+        {
+          "image_name": "000011.jpg",
+          "projected_inside_image": 224690,
+          "inside_mask": 194316,
+          "inside_mask_fraction": 0.864818
+        },
+        {
+          "image_name": "000012.jpg",
+          "projected_inside_image": 222862,
+          "inside_mask": 193295,
+          "inside_mask_fraction": 0.86733
+        },
+        {
+          "image_name": "000013.jpg",
+          "projected_inside_image": 220995,
+          "inside_mask": 206101,
+          "inside_mask_fraction": 0.932605
+        },
+        {
+          "image_name": "000014.jpg",
+          "projected_inside_image": 219906,
+          "inside_mask": 209746,
+          "inside_mask_fraction": 0.953798
+        },
+        {
+          "image_name": "000015.jpg",
+          "projected_inside_image": 220470,
+          "inside_mask": 211206,
+          "inside_mask_fraction": 0.957981
+        },
+        {
+          "image_name": "000016.jpg",
+          "projected_inside_image": 220604,
+          "inside_mask": 212991,
+          "inside_mask_fraction": 0.96549
+        },
+        {
+          "image_name": "000017.jpg",
+          "projected_inside_image": 224077,
+          "inside_mask": 216232,
+          "inside_mask_fraction": 0.96499
+        },
+        {
+          "image_name": "000018.jpg",
+          "projected_inside_image": 228313,
+          "inside_mask": 225136,
+          "inside_mask_fraction": 0.986085
+        },
+        {
+          "image_name": "000019.jpg",
+          "projected_inside_image": 229354,
+          "inside_mask": 221420,
+          "inside_mask_fraction": 0.965407
+        },
+        {
+          "image_name": "000020.jpg",
+          "projected_inside_image": 229791,
+          "inside_mask": 222126,
+          "inside_mask_fraction": 0.966644
+        }
+      ]
+    }
+  },
+  "cameras": {
+    "reported": {
+      "n_input": 20,
+      "n_registered": 20,
+      "registered_fraction": 1.0,
+      "points3d": 19184,
+      "mean_reproj_err_px": 0.8224,
+      "median_of_image_means_px": 0.868,
+      "p95_of_image_means_px": 1.0237,
+      "mean_track_length": 4.116,
+      "mean_observations_per_image": 3948.05,
+      "components": {
+        "count": 1,
+        "sizes": [
+          20
+        ],
+        "largest": 20
+      },
+      "camera_model": "OPENCV",
+      "matcher": "exhaustive",
+      "max_image_size": 2000,
+      "reused_existing_model": true,
+      "runtime_s": 0.0,
+      "source": {
+        "tool": "colmap",
+        "version": "4.2.1",
+        "model": "cameras/sparse/0",
+        "format": "bin",
+        "bindings": "pycolmap"
+      }
+    },
+    "derived": {
+      "n_views_in_model": 20,
+      "n_active_flag_true": 9,
+      "reproj_min": 0.6903,
+      "reproj_max": 1.0596,
+      "reproj_median": 0.868,
+      "extrinsic_convention": "world_to_cam",
+      "intrinsics_space": "original_pixels",
+      "nonzero_distortion": 0,
+      "fx": 1203.605,
+      "fy": 1252.634,
+      "cx": 960.0,
+      "cy": 540.0
+    },
+    "inconsistency": {
+      "camera_models_active_true": 9,
+      "viewset_active": 20,
+      "note": "camera_models.views[].active disagrees with viewset.json; the run used 20 views (reconstruct stats views=20, isolate views_used=20)"
+    }
+  },
+  "performance": {
+    "stages_reported": [
+      {
+        "stage": "ingest",
+        "runtime_s": 1.021,
+        "peak_rss_mb": 69.7,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 100.0,
+        "peak_gpu_util_pct": 21.0,
+        "status": "ok",
+        "started_at": "2026-12-03T00:06:59Z",
+        "path": "datasets/stats.json"
+      },
+      {
+        "stage": "detect",
+        "runtime_s": 29.509,
+        "peak_rss_mb": 1517.6,
+        "peak_vram_mb": 2996.0,
+        "peak_cpu_pct": 222.4,
+        "peak_gpu_util_pct": 98.0,
+        "status": "ok",
+        "started_at": "2026-12-03T00:07:33Z",
+        "path": "detections/stats.json"
+      },
+      {
+        "stage": "identity",
+        "runtime_s": 8.243,
+        "peak_rss_mb": 983.9,
+        "peak_vram_mb": 643.0,
+        "peak_cpu_pct": 486.6,
+        "peak_gpu_util_pct": 22.0,
+        "status": "ok",
+        "started_at": "2026-12-03T00:07:46Z",
+        "path": "detections/stats_identity.json"
+      },
+      {
+        "stage": "preprocess",
+        "runtime_s": 0.006,
+        "peak_rss_mb": 43.5,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 25.2,
+        "peak_gpu_util_pct": 21.0,
+        "status": "ok",
+        "started_at": "2026-12-03T00:09:37Z",
+        "path": "datasets/stats_preprocess.json"
+      },
+      {
+        "stage": "cameras",
+        "runtime_s": 0.157,
+        "peak_rss_mb": 94.3,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 64.5,
+        "peak_gpu_util_pct": null,
+        "status": "ok",
+        "started_at": "2026-12-03T01:17:52Z",
+        "path": "cameras/stats.json"
+      },
+      {
+        "stage": "identity_recheck",
+        "runtime_s": 0.373,
+        "peak_rss_mb": 102.2,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 89.4,
+        "peak_gpu_util_pct": null,
+        "status": "ok",
+        "started_at": "2026-12-03T01:18:06Z",
+        "path": "detections/stats_identity_recheck.json"
+      },
+      {
+        "stage": "segment",
+        "runtime_s": 24.136,
+        "peak_rss_mb": 1210.3,
+        "peak_vram_mb": 1371.0,
+        "peak_cpu_pct": 395.2,
+        "peak_gpu_util_pct": 59.0,
+        "status": "ok",
+        "started_at": "2026-12-03T01:18:48Z",
+        "path": "masks/stats.json"
+      },
+      {
+        "stage": "reconstruct",
+        "runtime_s": 97.808,
+        "peak_rss_mb": 440.2,
+        "peak_vram_mb": 759.0,
+        "peak_cpu_pct": 102.7,
+        "peak_gpu_util_pct": 97.0,
+        "status": "ok",
+        "started_at": "2026-12-03T01:36:20Z",
+        "path": "reconstructions/photogrammetry/stats.json"
+      },
+      {
+        "stage": "isolate",
+        "runtime_s": 13.526,
+        "peak_rss_mb": 649.4,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 151.4,
+        "peak_gpu_util_pct": null,
+        "status": "ok",
+        "started_at": "2026-12-03T03:24:18Z",
+        "path": "isolate/stats.json"
+      },
+      {
+        "stage": "export",
+        "runtime_s": 14.898,
+        "peak_rss_mb": 645.1,
+        "peak_vram_mb": 448.0,
+        "peak_cpu_pct": 102.9,
+        "peak_gpu_util_pct": null,
+        "status": "ok",
+        "started_at": "2026-12-03T03:24:38Z",
+        "path": "final/stats.json"
+      }
+    ],
+    "sum_of_measured_stage_runtimes_s": 189.677,
+    "peak_rss_mb": 1517.6,
+    "peak_vram_mb": 2996.0,
+    "vram_baseline_mb": 448.0,
+    "vram_peak_delta_mb": 2548.0,
+    "output_bytes_total": 44427052,
+    "run_tree_bytes": 562456419,
+    "note": "cameras was reused from a cached COLMAP model (0.16 s reported); the ~8 min SfM time is therefore NOT part of these numbers",
+    "evaluation_json": {
+      "export_runtime_s": 12.312,
+      "pipeline_total_runtime_s": 187.091,
+      "peak_rss_mb": 454.3,
+      "peak_vram_mb": 448.0,
+      "note": "the pipeline's own totals; peak_rss_mb here is the export process peak, not the pipeline peak (detect is the real peak)"
+    },
+    "export_stage_vs_evaluation_timer_s": {
+      "stats_json_runtime_s": 14.898,
+      "evaluation_json_export_runtime_s": 12.312
+    },
+    "export_encoding": {
+      "vertices": 166527,
+      "faces": 230741,
+      "vertices_if_non_indexed": 692223,
+      "dedup_ratio_vertices_per_nonindexed": 0.240568,
+      "glb_bytes": 6662400,
+      "obj_bytes": 27531081,
+      "bytes_per_face_glb": 28.874
+    }
+  },
+  "export_encoding": {
+    "vertices": 166527,
+    "faces": 230741,
+    "vertices_if_non_indexed": 692223,
+    "dedup_ratio_vertices_per_nonindexed": 0.240568,
+    "glb_bytes": 6662400,
+    "obj_bytes": 27531081,
+    "bytes_per_face_glb": 28.874
+  },
+  "rendering": {
+    "status": "not measured",
+    "reason": "no offscreen renderer is available in this environment: pyrender, pyglet and Blender are absent, and trimesh cannot rasterise without one",
+    "consequence": "masked PSNR / SSIM / LPIPS / silhouette-IoU-of-render are NOT computed; no image-based number in this report is a rendering metric",
+    "proxy_used_instead": "face-centroid projection coverage per view (isolation.independent_proxy.per_view[].inside_mask_fraction, mean 0.9150)"
+  },
+  "before_after_export_fix": {
+    "note": "the same run, re-exported by PR #31. Geometry is identical (same isolated mesh SHA-256), so only encoding, file size and export cost changed. Old numbers are kept here as history, NOT as the current baseline.",
+    "isolated_mesh_sha256": "5ab76525fc550dce8fcc8522d0fa4f1645f4569442ad0410a06be7f030360b92",
+    "before": {
+      "vertices_exported": 692223,
+      "encoding": "non-indexed (3 vertices per triangle)",
+      "glb_bytes": 17176348,
+      "obj_bytes": 72087268,
+      "ply_bytes": 30688864,
+      "final_total_bytes": 120522258,
+      "export_runtime_s": 190.144,
+      "export_peak_rss_mb": 9585.9,
+      "pipeline_peak_rss_mb": 9585.9,
+      "pipeline_total_s": 364.803,
+      "pipeline_total_note": "recomputed over the same 10-stage set as the 'after' figure (the earlier 356.18 s summed only the 7 stages whose file was named stats.json and omitted identity 8.24 s, preprocess 0.01 s and identity_recheck 0.37 s)"
+    },
+    "after": {
+      "vertices_exported": 166527,
+      "encoding": "indexed (UV-seam split); 116,694 unique positions after welding",
+      "glb_bytes": 6662400,
+      "obj_bytes": 27531081,
+      "ply_bytes": 9661024,
+      "final_total_bytes": 44427052,
+      "export_runtime_s": 14.898,
+      "export_peak_rss_mb": 645.1,
+      "pipeline_peak_rss_mb": 1517.6,
+      "pipeline_total_s": 189.677
+    },
+    "delta_pct": {
+      "glb": -61.2,
+      "obj": -61.8,
+      "ply": -68.5,
+      "final_total": -63.1,
+      "vertices": -75.9,
+      "export_runtime": -92.2,
+      "export_rss": -93.3,
+      "pipeline_peak_rss": -84.2
+    }
+  },
+  "comparisons": {
+    "note": "only numbers that exist in orchestration/iter_1/impl_notes_developer.md §1d-1f are quoted; no run is invented and no missing value is interpolated",
+    "columns": [
+      "1d",
+      "1e",
+      "1f (= this baseline)"
+    ],
+    "rows": {
+      "views_used": {
+        "1d": 9,
+        "1e": 20,
+        "1f": 20
+      },
+      "mesh_faces": {
+        "1d": 2694,
+        "1e": 61908,
+        "1f": 230741
+      },
+      "components": {
+        "1d": 1,
+        "1e": 20,
+        "1f": 1
+      },
+      "reconstruct_stage_vertices_pre_isolate": {
+        "1d": 1580,
+        "1e": 35773,
+        "1f": 117651
+      },
+      "mesh_extent": {
+        "1d": "0.151 x 0.187 x 0.240",
+        "1e": "1.271 x 2.233 x 1.056",
+        "1f": "1.337 x 2.970 x 2.376 (pre-export frame)"
+      },
+      "texture_pixels": {
+        "1d": 8832,
+        "1e": 282624,
+        "1f": 1320960
+      },
+      "reconstruct_runtime_s": {
+        "1d": 29,
+        "1e": 91,
+        "1f": 97.8
+      },
+      "reconstruct_peak_vram_mb": {
+        "1d": 635,
+        "1e": 759,
+        "1f": 759
+      },
+      "fused_points": {
+        "1d": 22095,
+        "1e": 40431,
+        "1f": 40445
+      },
+      "final_exported_vertices": {
+        "1d": null,
+        "1e": null,
+        "1f": 166527
+      },
+      "final_glb_bytes": {
+        "1d": null,
+        "1e": 4585008,
+        "1f": 6662400
+      }
+    },
+    "comment": "1d is a fragment (2,694 faces over a 0.15-unit pocket) and 1e has the right size but 20 disconnected components; 1f is the first run that is one object of plausible size. 1e's GLB existed but had no isolation step; 1d had no export."
+  },
+  "three_defining_numbers": {
+    "object_exists_as_one_piece": {
+      "faces": 230741,
+      "components_after_welding": 1,
+      "largest_area_fraction": 1.0
+    },
+    "isolation_contamination_proxy_pct": 3.0172,
+    "cameras_registered": {
+      "registered_fraction": 1.0,
+      "mean_reproj_err_px": 0.8224
+    }
+  },
+  "not_measured": {
+    "chamfer_distance": "no ground-truth mesh for Ignatius; GEO-1..7 are unmeasurable",
+    "f_score": "same",
+    "normal_consistency": "no reference normals; a self-consistency proxy is not a substitute",
+    "psnr_ssim_lpips": "no renderer; and without held-out views these would be in-sample anyway",
+    "mask_iou_vs_render": "no renderer",
+    "identity_consistency": "single target object, no manual identity labels for this scene",
+    "held_out_metrics": "the run used all 20 views (run_manifest.views.excluded = []), so every image-based number here is in-sample",
+    "fresh_sfm_runtime": "the COLMAP model was reused (cameras report: reused_existing_model = true, 0.16 s); the ~8 min SfM time is not part of these numbers"
+  },
+  "defects_recorded": [
+    "FIXED by PR #31: metadata.geometry.components is now 1 (was 0), the geometry source is a relative path, texture.coverage is labelled a proxy with its detail, and the GLB is indexed",
+    "OPEN: camera_models.json still marks 9 of 20 views active = true (stale from the 9-view run), while viewset.json says 20 and the reconstruction used 20",
+    "OPEN: the statue's pedestal/base is retained: isolate.plane_removed = false because the dominant plane is vertical (support 18.9 %, 87.3 deg from up)",
+    "OPEN: evaluation.json still carries the stale note 'export-only build: an external mesh was provided, no reconstruction stage ran' while also reporting a 10-stage pipeline total; its peak_rss_mb (454.3) is the export process peak, not the pipeline peak (detect, 1,517.6 MB)",
+    "OPEN: texture atlas 2048 x 645 for 230,741 faces is about 0.48 texels per face (atlas utilisation 8.4 %, derived); 1.34 % of faces have degenerate UVs",
+    "NOTE: export reports two runtimes for the same stage: stats.json 14.90 s (stage runner) and evaluation.json 12.31 s (in-process timer). This report uses stats.json."
+  ]
+}
