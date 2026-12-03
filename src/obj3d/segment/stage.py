@@ -99,6 +99,17 @@ def run(
     if masks_path.is_file():
         existing = {row["image_name"]: row for row in read_json(masks_path).get("views", [])}
 
+    # A view can lose identity at the post-SfM recheck. Its old mask is now evidence for a
+    # different object and must not survive the repair wave (review F2).
+    revoked = sorted(
+        name
+        for name, row in existing.items()
+        if name not in accepted
+        and name not in excluded
+        and row.get("mask_path")
+        and row.get("mask_state") in USABLE
+    )
+
     names_all = [v.image_name for v in index.views if v.image_name not in excluded]
     if changed_only:
         # the whole point of the wave is to give masks to views that are inactive *because* they
@@ -115,7 +126,7 @@ def run(
     if limit:
         targets = targets[: int(limit)]
 
-    if changed_only and not targets:
+    if changed_only and not targets and not revoked:
         ctx.logger.info(STAGE, "noop", "changed-only: every accepted view already has a mask")
         return StageResult(
             stage=STAGE,
@@ -130,8 +141,10 @@ def run(
 
     meter = Meter().start()
     backend_name = str(section.get("backend", "sam2"))
-    segmenter = build_backend(backend_name, section, device=device)
-    segmenter.load()
+    # A revocation-only wave has nothing to segment; do not require the model to clear stale masks.
+    segmenter = build_backend(backend_name, section, device=device) if targets else None
+    if segmenter is not None:
+        segmenter.load()
     model_meta = {
         "name": backend_name,
         "id": getattr(segmenter, "model_id", None),
@@ -152,6 +165,26 @@ def run(
     occluded_hole_ratio = float(section.get("occluded_hole_ratio", 0.15))
 
     rows: dict[str, dict[str, Any]] = dict(existing)
+    for name in revoked:
+        view = index.by_name(name)
+        if view is None:  # pragma: no cover - revocation names come from the index
+            continue
+        mask_path = existing[name].get("mask_path")
+        if mask_path:
+            try:
+                (ctx.output_root / mask_path).unlink(missing_ok=True)
+            except OSError:  # pragma: no cover - best effort cleanup; the row is authoritative
+                pass
+            preview = ctx.output_root / "masks" / "segmented" / f"{Path(name).stem}.jpg"
+            try:
+                preview.unlink(missing_ok=True)
+            except OSError:  # pragma: no cover
+                pass
+        rows[name] = _absent_row(
+            view, reason="identity was revoked by the post-SfM recheck",
+            drop_reason="identity_revoked",
+        )
+        ctx.logger.info(STAGE, "revoked", "cleared stale mask", image=name)
     processed: list[str] = []
     newly_usable: list[str] = []
     try:
@@ -215,7 +248,8 @@ def run(
                 varying=changed_only,
             )
     finally:
-        segmenter.close()
+        if segmenter is not None:
+            segmenter.close()
         free_gpu()
         meter.stop()
 
@@ -295,6 +329,7 @@ def run(
             "processed": len(processed),
             "changed_only": bool(changed_only),
             "newly_usable": len(newly_usable),
+            "revoked": len(revoked),
             **counts,
             "mean_area_ratio": mean_area,
             "mean_stability": mean_stability,
@@ -325,13 +360,14 @@ def run(
         message=(
             f"{len(processed)} segmented"
             + (" (changed-only)" if changed_only else "")
+            + (f", {len(revoked)} revoked mask(s) cleared" if revoked else "")
             + f"; masks: {counts['clean']} clean / {counts['partial']} partial / "
             f"{counts['occluded']} occluded / {counts['absent']} absent"
         ),
     )
 
 
-def _absent_row(view, *, reason: str) -> dict[str, Any]:
+def _absent_row(view, *, reason: str, drop_reason: str = "no_mask") -> dict[str, Any]:
     return {
         "view_id": view.view_id,
         "image_name": view.image_name,
@@ -340,7 +376,7 @@ def _absent_row(view, *, reason: str) -> dict[str, Any]:
         "mask_path": None,
         "mask_sha256": None,
         "mask_state": ABSENT,
-        "drop_reason": "no_mask",
+        "drop_reason": drop_reason,
         "stability_score": 0.0,
         "area_ratio": 0.0,
         "box_ioa": None,

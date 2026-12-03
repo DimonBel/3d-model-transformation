@@ -283,9 +283,17 @@ def test_recheck_refuses_a_seed_without_3d_points() -> None:
 # -- changed-only wave + reconcile ---------------------------------------------------------------
 
 
-def _tree(root: Path, *, names: list[str], masked: list[str], accepted: list[str]) -> None:
+def _tree(
+    root: Path,
+    *,
+    names: list[str],
+    masked: list[str],
+    accepted: list[str],
+    drops: dict[str, str] | None = None,
+) -> None:
     from PIL import Image
 
+    drops = drops or {}
     data = root / "data"
     data.mkdir(parents=True, exist_ok=True)
     masks = root / "masks"
@@ -296,14 +304,16 @@ def _tree(root: Path, *, names: list[str], masked: list[str], accepted: list[str
         has_mask = name in masked
         if has_mask:
             Image.fromarray(np.full((80, 100), 255, np.uint8), mode="L").save(masks / f"{Path(name).stem}.png")
+        drop_reason = drops.get(name, None if has_mask else "no_mask")
+        active = has_mask and name not in drops
         index_views.append(
             {"view_id": view_id, "image_name": name, "image_path": name, "width": 100, "height": 80,
-             "sha256": "x", "active": has_mask, "drop_reason": None if has_mask else "no_mask",
+             "sha256": "x", "active": active, "drop_reason": drop_reason,
              "excluded": False, "quality": 1.0, "focal_prior_px": None, "mask": None, "mask_state": None}
         )
         viewset_rows.append(
-            {"view_id": view_id, "image_name": name, "active": has_mask,
-             "excluded": False, "drop_reason": None if has_mask else "no_mask", "mask_state": None}
+            {"view_id": view_id, "image_name": name, "active": active,
+             "excluded": False, "drop_reason": drop_reason, "mask_state": None}
         )
         mask_rows.append(
             {"view_id": view_id, "image_name": name, "image_width": 100, "image_height": 80,
@@ -370,6 +380,53 @@ def test_changed_only_with_nothing_to_do_is_a_noop(tmp_path, ctx_factory) -> Non
     result = segment_run(ctx.config, ctx, changed_only=True)
     assert result.status == "skipped"
     assert "nothing to re-segment" in result.message
+
+
+def test_changed_only_clears_a_revoked_view_mask(tmp_path, ctx_factory) -> None:
+    """F2: an accepted->rejected view must not keep the mask of its pre-SfM appearance match."""
+    from obj3d.segment.stage import run as segment_run
+
+    names = ["a.jpg", "b.jpg", "c.jpg"]
+    _tree(tmp_path, names=names, masked=names, accepted=["a.jpg", "b.jpg"])  # c ambiguous after recheck
+    ctx = ctx_factory(output=tmp_path, overrides={"segment": {"backend": "box", "min_mask_pixels": 10}})
+    ctx.data_dir = tmp_path / "data"
+
+    result = segment_run(ctx.config, ctx, changed_only=True)
+    assert result.status == "ok"
+    assert result.stats["counters"]["revoked"] == 1
+    after = json.loads((tmp_path / "masks" / "masks.json").read_text(encoding="utf-8"))
+    rows = {r["image_name"]: r for r in after["views"]}
+    assert rows["c.jpg"]["mask_path"] is None
+    assert rows["c.jpg"]["mask_state"] == "absent"
+    assert rows["c.jpg"]["drop_reason"] == "identity_revoked"
+    assert not (tmp_path / "masks" / "c.png").exists()
+    viewset = json.loads((tmp_path / "datasets" / "viewset.json").read_text(encoding="utf-8"))
+    c = {r["image_name"]: r for r in viewset["views"]}["c.jpg"]
+    assert c["active"] is False
+    assert c["drop_reason"] == "identity_revoked"
+
+
+def test_reconcile_keeps_preprocess_drops_sticky_even_with_masks(tmp_path) -> None:
+    """F2: a blurry/duplicate view that still has an old mask is not reactivated."""
+    from obj3d.io.index import Index
+    from obj3d.preprocess.reconcile import reconcile_viewset
+
+    names = ["a.jpg", "b.jpg", "c.jpg"]
+    _tree(
+        tmp_path,
+        names=names,
+        masked=names,
+        accepted=names,
+        drops={"a.jpg": "blurry", "b.jpg": "duplicate"},
+    )
+    index = Index.load(tmp_path / "datasets" / "index.json")
+
+    result = reconcile_viewset(tmp_path, index)
+    assert result["updated"] is True
+    rows = {r["image_name"]: r for r in json.loads((tmp_path / "datasets" / "viewset.json").read_text())["views"]}
+    assert rows["a.jpg"]["active"] is False and rows["a.jpg"]["drop_reason"] == "blurry"
+    assert rows["b.jpg"]["active"] is False and rows["b.jpg"]["drop_reason"] == "duplicate"
+    assert rows["c.jpg"]["active"] is True
 
 
 def test_reconcile_is_idempotent_and_keeps_unregistered_drops(tmp_path) -> None:

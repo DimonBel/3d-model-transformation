@@ -22,6 +22,23 @@ from ..io.index import Index
 
 SCHEMA_VERSION = 1
 USABLE = {"clean", "partial", "occluded"}
+# Every preprocess-owned drop is sticky through the repair wave: a new mask does not make a
+# blurry/duplicate/tiny view usable again. ``no_mask`` is the one exception - giving such a view
+# a mask is exactly what the changed-only wave exists for. ``unregistered`` (cameras) is also
+# sticky. ``identity_revoked`` is written by the wave itself.
+STICKY_DROP_REASONS = frozenset(
+    {
+        "unregistered",
+        "unreadable",
+        "blurry",
+        "duplicate",
+        "tiny_object",
+        "mask_too_large",
+        "exposure",
+        "low_overlap",
+        "identity_revoked",
+    }
+)
 
 
 def reconcile_viewset(output_root: Path, index: Index) -> dict[str, Any]:
@@ -55,9 +72,14 @@ def reconcile_viewset(output_root: Path, index: Index) -> dict[str, Any]:
             mask = mask_rows.get(name) or {}
             state = mask.get("mask_state")
             has_mask = bool(mask.get("mask_path")) and state in USABLE
-            # camera failures are sticky: an unregistered view cannot be reconstructed
-            if view.drop_reason == "unregistered":
-                new_active, new_reason = False, "unregistered"
+            # Drops are sticky until the stage that owns them says otherwise. ``no_mask`` is not
+            # sticky: a mask added by the repair wave is the reason the view can become usable.
+            previous = [row.get("drop_reason"), view.drop_reason]
+            sticky = "unregistered" if "unregistered" in previous else next(
+                (str(reason) for reason in previous if reason in STICKY_DROP_REASONS), None
+            )
+            if sticky is not None:
+                new_active, new_reason = False, sticky
             elif has_mask:
                 new_active, new_reason = True, None
             else:
