@@ -37,7 +37,10 @@ def build_manifest(
             "discovered": len(images),
             "used": len(used),
             "rejected": len(rejected),
+            # Number of distinct pHash groups, including singletons (every kept image carries a
+            # group id). "duplicate_groups" names the groups, not the redundant files.
             "duplicate_groups": len(duplicate_groups),
+            # Number of redundant files: rows whose pixels duplicate an earlier, kept image.
             "duplicates": sum(1 for r in used if r.get("duplicate_of")),
             "blurry_advisory": sum(1 for r in used if r.get("quality_reason") == "blurry"),
             "with_focal_prior": sum(1 for r in used if r.get("focal_prior_px")),
