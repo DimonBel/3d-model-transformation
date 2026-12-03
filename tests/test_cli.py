@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import sys
 
 import pytest
 from typer.testing import CliRunner
@@ -24,7 +25,11 @@ def test_doctor_reports_environment_and_exits_zero(tmp_path) -> None:
     report = _json_from(result.output)
     names = {check["name"]: check for check in report["checks"]}
     assert names["python"]["version"] == platform.python_version()
-    assert names["python"]["in_venv"] is True
+    # `doctor` reports the truth: actions/setup-python is not a venv, so the test must not
+    # require one. Assert the value equals the interpreter state instead of pinning it.
+    in_venv = names["python"]["in_venv"]
+    assert isinstance(in_venv, bool)
+    assert in_venv == (sys.prefix != sys.base_prefix)
     for module in ("numpy", "scipy", "cv2", "PIL", "trimesh", "pygltflib", "psutil", "yaml"):
         assert names[module]["status"] == "ok", module
     assert "torch" in names
