@@ -41,3 +41,35 @@ jobs:
           name: pytest-${{ matrix.os }}-py${{ matrix.python }}
           path: report.xml
           if-no-files-found: ignore
+
+  benchmarks:
+    name: benchmarks (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip wheel
+          pip install -e ".[dev]"
+      # Hermetic: no data/, no network, no downloads. Runs on Linux and Windows because the
+      # decisive leak check (L3, exclusive locks) is Windows-only and must be exercised somewhere.
+      - name: Benchmark selfcheck
+        run: python -m benchmarks.run selfcheck
+      - name: Benchmark plan (no data -> exit 2 is the expected skip)
+        run: python -m benchmarks.run run --iteration 1 --dry-run
+      - shell: bash
+        run: |
+          set +e
+          python -m benchmarks.run run --iteration 1
+          code=$?
+          echo "run without data exited $code"
+          test "$code" -eq 2
