@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "kind": "spike_measurement",
+  "iteration": 3,
+  "phase": "P3",
+  "experiment": "gs3d_cuda_spike",
+  "dataset_id": "ignatius",
+  "scene": "ignatius_20views_480px",
+  "run_id": "spike_2500",
+  "label": "Thesis gs3d Gaussian-splatting spike on the 20-view Ignatius scene, 2,500 iterations at 480 px on a 4 GB GTX 1650 SUPER. Fidelity comparison only; gs3d has no mesher, so P1 remains the deliverable.",
+  "measured_at": "2026-12-03",
+  "method": "Measured run; device, VRAM, RSS, step time and Gaussian counts come from scripts/gs3d_spike_run.py (torch allocator stats plus a psutil/nvidia-smi sampler). PSNR/SSIM are the run's own object-mask metrics on 3 held-out views and are photometric proxies, not geometry.",
+  "provenance": {
+    "repository": "DimonBel/3d-model-transformation",
+    "measurement_script": "scripts/gs3d_spike_run.py",
+    "prepare_script": "scripts/gs3d_spike_prepare.py",
+    "config": "configs/spikes/gs3d_spike.yaml",
+    "decision_note": "docs/reconstruction/gs3d_spike.md",
+    "scene_root": "output/reconstructions/gaussian/gs3d_spike",
+    "stats_json": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/stats.json",
+    "thesis_repository": {
+      "repository": "DimonBel/UTM_Thesis",
+      "commit": "d85e628886d60a3696741bb12af13a890e3ef953",
+      "package": "3d_gaussian",
+      "vendored": false,
+      "note": "Cloned into gitignored third_party/UTM_Thesis; no thesis source, weights or renders are committed."
+    },
+    "committed_artefacts": false,
+    "artefacts_committed_note": "The run outputs (splat PLY, checkpoint, logs, renders, turntable) stay under gitignored output/ and are not part of this repository."
+  },
+  "hardware": {
+    "gpu": "NVIDIA GeForce GTX 1650 SUPER",
+    "vram_total_mb": 4096,
+    "cpu": "Intel Core i3-10100",
+    "system_ram_gb": 15.8
+  },
+  "software": {
+    "python": "3.12.10",
+    "torch": "2.9.1+cu126",
+    "cuda_build": "12.6",
+    "gs3d_version": "0.1.0",
+    "gs3d_install": "editable",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "opencv_python_headless": "5.1.0.95",
+    "pillow": "13.0.0",
+    "plyfile": "1.1.5"
+  },
+  "run": {
+    "device_requested": "cuda",
+    "device_used": "cuda:0",
+    "params_on_cuda": true,
+    "backend": "torch",
+    "train_views": 17,
+    "test_views": 3,
+    "total_views": 20,
+    "iterations": 2500,
+    "resolution_px": [
+      480,
+      270
+    ],
+    "sh_degree": 1,
+    "max_gaussians_cap": 200000,
+    "fp16_alpha": true,
+    "object_mode": true,
+    "command": "third_party/UTM_Thesis/.venv-gs3d/Scripts/python.exe scripts/gs3d_spike_run.py --config configs/spikes/gs3d_spike.yaml --scene output/reconstructions/gaussian/gs3d_spike/ignatius20 --run spike_2500 --iterations 2500"
+  },
+  "results": {
+    "status": "ok",
+    "oom": false,
+    "error": null,
+    "runtime_s": {
+      "train": 971.0,
+      "export": 2.1,
+      "total": 973.1,
+      "steady_s_per_iteration": 0.51
+    },
+    "vram_mb": {
+      "peak_torch_reserved": 1374.0,
+      "peak_torch_allocated": 292.9,
+      "peak_whole_card": 1897.0,
+      "card_total": 4096.0
+    },
+    "rss_mb": {
+      "peak": 1599.7
+    },
+    "gaussians": {
+      "initial": 1910,
+      "before_export": 116313,
+      "exported": 114969,
+      "cap": 200000,
+      "cap_reached": false
+    },
+    "metrics": {
+      "held_out": {
+        "views": 3,
+        "psnr_object_db": 28.12,
+        "ssim_object": 0.899,
+        "label": "photometric proxy, not geometry",
+        "note": "The 3 views were never trained (test_every: 8)."
+      },
+      "all_views": {
+        "views": 20,
+        "psnr_object_db": 30.51,
+        "ssim_object": 0.909,
+        "label": "in-sample photometric proxy"
+      },
+      "full_frame": {
+        "psnr_db": 11.02,
+        "ssim": 0.29,
+        "label": "not meaningful",
+        "note": "The render uses a gray backdrop while the source images contain the real background."
+      }
+    },
+    "export": {
+      "mask_support_kept": 116313,
+      "after_opacity": 115069,
+      "after_outlier": 114969
+    },
+    "max_per_tile_clipping": {
+      "iterations_with_clipping": 546,
+      "max_tiles_per_step": 6,
+      "effect": "upstream's documented benign farthest-Gaussian drop; no whole step was truncated"
+    }
+  },
+  "outputs": {
+    "run_dir": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500",
+    "exported_ply": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/point_cloud.ply",
+    "pre_prune_ply": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/point_cloud/iteration_2500/point_cloud.ply",
+    "checkpoint": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/ckpt/ckpt_2500.pt",
+    "log_csv": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/log.csv",
+    "stats_json": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/stats.json",
+    "held_out_renders": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/test/iteration_2500",
+    "renders_all": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/renders_all",
+    "turntable": "output/reconstructions/gaussian/gs3d_spike/gs3d_outputs/ignatius20/spike_2500/turntable",
+    "committed": false
+  },
+  "verdict": {
+    "fits_4gb": true,
+    "has_mesher": false,
+    "is_deliverable": false,
+    "p1_remains_default": true,
+    "summary": "gs3d fits the 4 GB card and runs, but the output is a Gaussian field, not a textured mesh. It is a P3 appearance comparison only; P1 (COLMAP -> mesh -> GLB) remains the deliverable."
+  },
+  "decisions": {
+    "gs3d": "keep as a P3 experiment; no mesher, so it cannot satisfy the textured-mesh acceptance criterion",
+    "gsplat": "blocked by the toolchain: py3-none-any wheel ships CUDA sources and JIT-compiles; no nvcc, no CUDA toolkit and no host compiler on this machine",
+    "hunyuan3d": "excluded: 10/21/29 GB VRAM against a 4 GB card, ~14.4 GB of weights, Tencent Community Licence not applicable in the EU/UK/South Korea, and generative rather than a measurement",
+    "run_length": "2,500 iterations, the upstream object-mode reference length, measured at 0.51 s/it; 7,000 would be an estimated 45-70 min and still produce only splats"
+  },
+  "not_measured": [
+    "Chamfer distance, F-score, completeness and normal consistency: no ground-truth mesh for Ignatius",
+    "Surface and topology metrics: gs3d produces no mesh",
+    "Held-out silhouette IoU: not measured; the run reports psnr_object/ssim_object only",
+    "200k-Gaussian memory and step time: densification stopped at 116,313, so the 200k cap is an extrapolation",
+    "Determinism: upstream does not call torch.use_deterministic_algorithms"
+  ],
+  "caveats": [
+    "Only 3 held-out views of 20; PSNR/SSIM are noisy photometric proxies",
+    "Renders are 480x270; turntable viewpoints outside the capture arc show blobs and floaters",
+    "Object initialisation kept 1,910 of 19,184 SfM points (10%) because the SAM2 masks are tighter than the author's rembg masks",
+    "Per-process VRAM on Windows WDDM is [N/A] in nvidia-smi; torch reserved is the per-process figure and the card total is shared",
+    "plyfile used by the isolated spike venv is GPL-3.0+; the obj3d runtime never imports it"
+  ]
+}
