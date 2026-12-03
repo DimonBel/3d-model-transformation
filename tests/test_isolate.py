@@ -18,6 +18,7 @@ import trimesh
 from PIL import Image
 
 from obj3d.isolate.components import describe_components, face_components, select_components
+from obj3d.isolate.holes import fill_boundary_loops, mesh_quality
 from obj3d.isolate.io import load_textured, subset_faces, write_obj_triplet
 from obj3d.isolate.plane import decide_removal, faces_on_plane, ransac_plane
 from obj3d.isolate.support import ViewFrame, build_frames, mask_support, project
@@ -241,10 +242,111 @@ def test_face_components_handles_a_non_indexed_obj_style_mesh() -> None:
     assert len(face_components(unindexed)) == 3  # cube + ground + background
 
 
+def test_mesh_quality_and_hole_fill_close_a_missing_face() -> None:
+    box = _textured(trimesh.creation.box(extents=(0.5, 0.5, 0.5)))
+    open_mesh = box.copy()
+    open_mesh.update_faces(np.arange(len(box.faces)) != 0)  # remove one triangle
+    quality = mesh_quality(open_mesh)
+    assert quality["watertight"] is False
+    assert quality["boundary_edges"] == 3
+    assert quality["components"] == 1
+
+    result = fill_boundary_loops(open_mesh)
+    assert result.info["applied"] is True
+    assert result.info["loops_filled"] == 1
+    assert result.info["faces_added"] == 3  # one fan triangle per boundary edge
+    assert result.info["watertight_before"] is False
+    assert result.info["watertight_after"] is True
+    assert result.info["inferred"] is True
+    assert mesh_quality(result.mesh)["watertight"] is True
+    # texture survives: one UV per vertex, including the new centroid
+    assert len(result.mesh.visual.uv) == len(result.mesh.vertices)
+    assert result.mesh.visual.material.image is not None
+
+
+def test_hole_fill_respects_the_edge_cap() -> None:
+    box = _textured(trimesh.creation.box(extents=(0.5, 0.5, 0.5)))
+    open_mesh = box.copy()
+    open_mesh.update_faces(np.arange(len(box.faces)) != 0)
+    result = fill_boundary_loops(open_mesh, max_hole_edges=2)
+    assert result.info["applied"] is False
+    assert result.info["skipped"]
+    assert mesh_quality(result.mesh)["watertight"] is False
+
+
 def test_isolate_stage_end_to_end_keeps_only_the_cube(tmp_path, ctx_factory) -> None:
     """Full stage run on a synthetic tree: cube kept, ground sheet and background box removed."""
     from obj3d.isolate.stage import run as isolate_run
 
+    out, recon, mesh, cube_slice = _isolate_tree(tmp_path)
+    ctx = ctx_factory(
+        output=out,
+        overrides={
+            "isolate": {
+                "components": {"min_faces": 4, "min_support": 0.5},
+                # a cube face is supported by 4/8 vertices; require 60 % so the plane guard can
+                # never delete part of the object (the ground is already gone by mask vote)
+                "plane": {"min_support": 0.6},
+            }
+        },
+    )
+    result = isolate_run(ctx.config, ctx)
+    assert result.status == "ok", result.message
+    report = json.loads((out / "isolate" / "report.json").read_text(encoding="utf-8"))
+    assert report["filtered"] is True
+    # every ground/background face is gone; the cube's visible shell survives (its underside is
+    # occluded from every camera above it and is correctly rejected by the visibility test)
+    assert 8 <= report["faces"]["out"] <= cube_slice.stop - cube_slice.start
+    assert report["faces"]["removed_by_mask_vote"] >= len(mesh.faces) - (
+        cube_slice.stop - cube_slice.start
+    )
+    assert report["up"]["up_confidence"] > 0.0
+    assert report["components"]["out"] == 1
+    assert report["hole_fill"]["enabled"] is False  # default off: no inferred geometry
+    assert report["hole_fill"]["applied"] is False
+    assert report["mesh_quality"]["final"]["watertight"] is False
+
+    isolated = load_textured(recon / "isolated_textured.obj")
+    assert report["faces"]["out"] == len(isolated.mesh.faces)
+    assert isolated.has_uv and isolated.texture is not None
+    low, high = isolated.mesh.bounds
+    assert np.all(low >= np.array([-0.25, -0.25, -0.25]) - 1e-3)
+    assert np.all(high <= np.array([0.25, 0.25, 0.25]) + 1e-3)  # no ground sheet, no side box
+
+
+def test_isolate_stage_hole_fill_is_config_gated_and_labelled(tmp_path, ctx_factory) -> None:
+    """Enabling the gate closes the cube's open underside and says the patch is inferred."""
+    from obj3d.isolate.stage import run as isolate_run
+
+    out, recon, _, _ = _isolate_tree(tmp_path)
+    ctx = ctx_factory(
+        output=out,
+        overrides={
+            "isolate": {
+                "components": {"min_faces": 4, "min_support": 0.5},
+                "plane": {"min_support": 0.6},
+                "hole_fill": {"enabled": True},
+            }
+        },
+    )
+    result = isolate_run(ctx.config, ctx)
+    assert result.status == "ok", result.message
+    report = json.loads((out / "isolate" / "report.json").read_text(encoding="utf-8"))
+    assert report["mesh_quality"]["observed"]["watertight"] is False
+    assert report["hole_fill"]["applied"] is True
+    assert report["hole_fill"]["inferred"] is True
+    assert report["hole_fill"]["loops_filled"] >= 1
+    assert report["mesh_quality"]["final"]["watertight"] is True
+    assert report["mesh_quality"]["final"]["boundary_edges"] == 0
+    assert any("filled" in w and "inferred" in w for w in report["warnings"])
+
+    isolated = load_textured(recon / "isolated_textured.obj")
+    assert isolated.has_uv
+    assert len(isolated.mesh.visual.uv) == len(isolated.mesh.vertices)
+
+
+def _isolate_tree(tmp_path: Path):
+    """A complete synthetic output tree for one isolate stage run."""
     out = tmp_path / "out"
     recon = out / "reconstructions" / "photogrammetry"
     recon.mkdir(parents=True)
@@ -294,37 +396,7 @@ def test_isolate_stage_end_to_end_keeps_only_the_cube(tmp_path, ctx_factory) -> 
         json.dumps({"schema_version": 1, "dataset": "toy", "created_by": "test",
                     "updated_by": [], "views": index_rows}), encoding="utf-8"
     )
-
-    ctx = ctx_factory(
-        output=out,
-        overrides={
-            "isolate": {
-                "components": {"min_faces": 4, "min_support": 0.5},
-                # a cube face is supported by 4/8 vertices; require 60 % so the plane guard can
-                # never delete part of the object (the ground is already gone by mask vote)
-                "plane": {"min_support": 0.6},
-            }
-        },
-    )
-    result = isolate_run(ctx.config, ctx)
-    assert result.status == "ok", result.message
-    report = json.loads((out / "isolate" / "report.json").read_text(encoding="utf-8"))
-    assert report["filtered"] is True
-    # every ground/background face is gone; the cube's visible shell survives (its underside is
-    # occluded from every camera above it and is correctly rejected by the visibility test)
-    assert 8 <= report["faces"]["out"] <= cube_slice.stop - cube_slice.start
-    assert report["faces"]["removed_by_mask_vote"] >= len(mesh.faces) - (
-        cube_slice.stop - cube_slice.start
-    )
-    assert report["up"]["up_confidence"] > 0.0
-    assert report["components"]["out"] == 1
-
-    isolated = load_textured(recon / "isolated_textured.obj")
-    assert report["faces"]["out"] == len(isolated.mesh.faces)
-    assert isolated.has_uv and isolated.texture is not None
-    low, high = isolated.mesh.bounds
-    assert np.all(low >= np.array([-0.25, -0.25, -0.25]) - 1e-3)
-    assert np.all(high <= np.array([0.25, 0.25, 0.25]) + 1e-3)  # no ground sheet, no side box
+    return out, recon, mesh, cube_slice
 
 
 # -- up axis -------------------------------------------------------------------------------------
