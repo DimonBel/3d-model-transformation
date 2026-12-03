@@ -1552,10 +1552,12 @@ export.
 Every step is copy-pasteable in PowerShell. Sizes verified as in HARDWARE.md. `> 1 GB` flagged,
 `> 5 GB` marked **needs user approval** (nothing in P1 qualifies).
 
+Paths below are relative to the repository root; replace `<repo>` with your own checkout.
+
 ### 10.1 Step 0 — pre-flight
 
 ```powershell
-cd D:\UNI\THESIS\obj3d-agents
+cd <repo>
 python --version                      # expect 3.15.1 today; it is NOT the venv interpreter
 nvidia-smi                            # driver 621.01, 4096 MiB
 Get-PSDrive C,D | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
@@ -1566,23 +1568,24 @@ Get-PSDrive C,D | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1
 ```powershell
 winget install --id Python.Python.3.12 -e --scope user
 # or: https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe  (25.7 MB, PSF licence)
-py -3.12 -m venv C:\venvs\obj3d          # SSD; ~50 MB now, ~8-10 GB after torch
-C:\venvs\obj3d\Scripts\python -m pip install --upgrade pip wheel
+py -3.12 -m venv .venv                   # ~50 MB now, ~8-10 GB after torch
+.\.venv\Scripts\python -m pip install --upgrade pip wheel
 ```
 
-Keeping the venv on the C: SSD (not in the repo on the HDD) makes imports and torch DLL loads
-noticeably faster. `pyproject.toml` pins `requires-python = ">=3.12,<3.14"`.
+Keeping the venv on a fast disk makes imports and torch DLL loads noticeably faster. The
+examples below use `.venv` in the repository root; adjust the paths if you keep it elsewhere.
+`pyproject.toml` pins `requires-python = ">=3.12,<3.14"`.
 
 ### 10.3 Step 2 — Python dependencies (~2.9 GB download, `[gpu]` dominates)
 
 ```powershell
-C:\venvs\obj3d\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
-C:\venvs\obj3d\Scripts\pip check
-C:\venvs\obj3d\Scripts\pip freeze > requirements.lock.txt
-C:\venvs\obj3d\Scripts\pip install -e ".[ai]"
-C:\venvs\obj3d\Scripts\pip install sam2 @ git+https://github.com/facebookresearch/sam2.git
-C:\venvs\obj3d\Scripts\pip install -e ".[dev]"
-C:\venvs\obj3d\Scripts\python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+.\.venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+.\.venv\Scripts\pip check
+.\.venv\Scripts\pip freeze > requirements.lock.txt
+.\.venv\Scripts\pip install -e ".[ai]"
+.\.venv\Scripts\pip install sam2 @ git+https://github.com/facebookresearch/sam2.git
+.\.venv\Scripts\pip install -e ".[dev]"
+.\.venv\Scripts\python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 ```
 
 Let the index choose the pair (at the time of writing it serves `torch 2.9.1+cu126` and
@@ -1609,9 +1612,9 @@ Then in `configs/local.yaml` (gitignored):
 ```yaml
 cameras:
   binaries:
-    colmap: D:/UNI/THESIS/obj3d-agents/third_party/colmap/4.2.1/colmap.exe
+    colmap: third_party/colmap/4.2.1/colmap.exe
 paths:
-  weights: D:/UNI/THESIS/obj3d-agents/weights
+  weights: weights
 ```
 
 Fallback if the CUDA build fails to start (`cudart64_*.dll` missing): use
@@ -1622,7 +1625,7 @@ completes via sparse + Delaunay, at lower quality. Installing the CUDA toolkit (
 ### 10.5 Step 4 — weights (download 917 MB, ~955 MB with the CPU-only extras)
 
 ```powershell
-C:\venvs\obj3d\Scripts\python scripts\fetch_weights.py --set p1 --dest weights --yes
+.\.venv\Scripts\python scripts\fetch_weights.py --set p1 --dest weights --yes
 # downloads, prints name+size+sha256 before writing, refuses to run without --yes
 #   IDEA-Research/grounding-dino-tiny  657 MB  Apache-2.0
 #   facebook/sam2.1-hiera-small        176 MB  Apache-2.0
