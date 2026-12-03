@@ -202,6 +202,7 @@ def _ctx(root: Path, ctx_factory):
 
 
 def test_build_input_sets_sparse_model_dir(tmp_path, ctx_factory) -> None:
+    pytest.importorskip("pycolmap")  # the pose check needs the real COLMAP bindings
     names = _make_outputs(tmp_path)
     # the fixture's camera_models.json uses R=I, t=(0,0,1); mirror that in the COLMAP model so
     # the pose check passes and proves it is actually comparing centres
