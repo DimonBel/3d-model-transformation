@@ -261,6 +261,7 @@ isolated artefact while isolation is enabled — see the assertion in §11.3.
 | `object.glb` | **yes** | binary glTF 2.0, **+Y up only when the up estimate was applied** (§2.2.1), object centred at the origin, **textures embedded** (baseColorTexture inside the GLB), no lights, no camera, no ground. Built from the isolated mesh when `isolate.enabled`. Must load with `trimesh.load()` and in Blender/any glTF viewer. |
 | `object.obj` + `object.mtl` + `object_texture_0.png` | yes | same geometry, `mtllib object.mtl`, `usemtl material_0`, relative texture filename so the triplet is portable. |
 | `object.ply` | yes | binary little-endian, vertices+faces, vertex colours allowed, no cameras. |
+| `object_closed.ply` | yes | geometry-only verification artefact: position-welded (UV/normal seams merged), untextured PLY; `is_watertight` on this file is the topology check. |
 | `metadata.json` | yes | see below. |
 | `evaluation.json` | yes | proxies + error metrics, each labelled; `"ground_truth": false` unless real GT geometry was supplied. |
 | `preview.png` | optional | 1024² render of the GLB on a neutral background, for human QA only. |
@@ -315,6 +316,30 @@ export stage from 190 s / 9.6 GB RSS and a 16.4 MB GLB to 25.6 s / 647 MB RSS an
 (OBJ 68.8 MB -> 26.3 MB); geometry bounds were identical. `metadata.geometry.welding` records the
 before/after counts, and `geometry.components` is a position-welded topology count (UV seams are
 not topological separations).
+
+
+**Watertight semantics (iteration 2).** A textured GLB/OBJ keeps one vertex per UV/normal corner,
+so `trimesh`'s `is_watertight` on the delivered file can be `false` even when the surface is closed:
+the seams are real vertex splits, not holes. Export therefore measures topology on a
+position-welded copy and records both views:
+
+* `geometry.watertight` / `geometry.is_watertight` - measured after welding positions (UV/normal
+  seams merged), together with `boundary_edges`, `nonmanifold_edges`, `euler`, `welded_vertices`
+  and `winding_consistent`;
+* `geometry.verification_ply` - `object_closed.ply`, a geometry-only, position-welded, untextured
+  PLY written next to the textured deliverables. Loading that file and testing `is_watertight`
+  verifies the geometry independently of the texturing vertex splits;
+* `mesh.quality` and `mesh.verification_artefact` - the same evidence in a stable block.
+
+`isolate.hole_fill` (default **off**) closes open boundary loops with a centroid fan. Every filled
+face is **inferred, never measured**: `isolate/report.json` stores `hole_fill`
+(`loops_found`/`loops_filled`, `faces_added`, `watertight_before`/`_after`,
+`boundary_edges_before`/`_after`, `filled_bbox`, `filled_fraction_of_output`, `inferred: true`), and
+`metadata.json` repeats the summary and adds a warning. A closed shell is not proof that every
+patch was observed; the inferred fraction and the contamination proxy are the honest bounds.
+The coverage profiles (`configs/profiles/coverage66*.yaml`) enable `hole_fill` only for the
+reported 66-view run, and record why sequential matching plus loop detection is unavailable
+without a COLMAP vocabulary tree.
 
 #### 2.2.1 Orientation rule
 
