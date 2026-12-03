@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import sys
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -94,6 +95,87 @@ def test_export_via_cli(cube_ply, tmp_path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert (tmp_path / "output" / "final" / "object.glb").is_file()
+
+
+def _write_index(output: Path, names: dict[str, str]) -> None:
+    """A 3-view index whose image paths are deliberately unreadable (sentinel paths)."""
+    from obj3d.io.index import Index
+
+    Index.build(
+        "scene",
+        [
+            (name, path, 640, 480, f"sha-{name}", None)
+            for name, path in names.items()
+        ],
+    ).save(output / "datasets" / "index.json")
+
+
+def test_export_honours_a_held_out_views_file(cube_ply, tmp_path) -> None:
+    """F2: the held-out view is in neither ``views_used`` nor ``source_images``.
+
+    ``B.jpg`` points at a path that does not exist, so the test also proves export never opens
+    an excluded image.
+    """
+    output = tmp_path / "output"
+    _write_index(
+        output,
+        {
+            "A.jpg": "missing/A.jpg",
+            "B.jpg": "sentinel/DO_NOT_READ.jpg",
+            "C.jpg": "missing/C.jpg",
+        },
+    )
+    views = tmp_path / "heldout.txt"
+    views.write_text("B.jpg\n", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        [
+            "export",
+            "--mesh",
+            str(cube_ply),
+            "--output",
+            str(output),
+            "--views-file",
+            str(views),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    stats = json.loads((output / "final" / "stats.json").read_text(encoding="utf-8"))
+    assert stats["views_used"] == ["A.jpg", "C.jpg"]
+    assert stats["views_excluded"] == ["B.jpg"]
+    metadata = json.loads((output / "final" / "metadata.json").read_text(encoding="utf-8"))
+    assert [row["name"] for row in metadata["source_images"]] == ["A.jpg", "C.jpg"]
+    manifest = json.loads((output / "run_manifest.json").read_text(encoding="utf-8"))
+    export_entry = manifest["stages"]["export"]
+    assert export_entry["views_used"] == ["A.jpg", "C.jpg"]
+    assert export_entry["views_excluded"] == ["B.jpg"]
+    # exclusion is a downstream property; index.json itself is not rewritten
+    index = json.loads((output / "datasets" / "index.json").read_text(encoding="utf-8"))
+    assert all(row["excluded"] is False for row in index["views"])
+
+
+def test_export_rejects_an_unknown_held_out_view(cube_ply, tmp_path) -> None:
+    """A typo must be a config error (exit 2), never a silent un-hold-out."""
+    output = tmp_path / "output"
+    _write_index(output, {"A.jpg": "missing/A.jpg"})
+    views = tmp_path / "heldout.txt"
+    views.write_text("TYPO.jpg\n", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        [
+            "export",
+            "--mesh",
+            str(cube_ply),
+            "--output",
+            str(output),
+            "--views-file",
+            str(views),
+        ],
+    )
+    assert result.exit_code == 2, result.output
+    assert "not in index.json" in result.output
 
 
 def test_run_stops_honestly_at_the_first_missing_stage(tiny_dataset, tmp_path) -> None:

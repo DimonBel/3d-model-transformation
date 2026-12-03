@@ -19,7 +19,7 @@ import trimesh
 from ..config import Config
 from ..context import RunContext
 from ..contracts import StageResult
-from ..errors import StageError, UsageError
+from ..errors import ConfigError, StageError, UsageError
 from ..io.atomic import atomic_write_json, ensure_dir, replace_dir
 from ..io.index import Index
 from ..profiling.meter import Meter
@@ -65,21 +65,50 @@ def _texture_coverage(mesh: trimesh.Trimesh, texture) -> float | None:
     return round(float(inside.mean()), 4)
 
 
-def _source_images(output_root: Path) -> list[dict[str, Any]]:
-    index_path = output_root / "datasets" / "index.json"
-    if not index_path.is_file():
+def _load_index(ctx: RunContext) -> Index | None:
+    index_path = ctx.out("datasets", "index.json")
+    return Index.load(index_path) if index_path.is_file() else None
+
+
+def _resolve_views(ctx: RunContext, index: Index | None) -> tuple[list[str], list[str]]:
+    """Resolve the held-out set once (F2).
+
+    Returns ``(views_used, views_excluded)``. A name that is not in ``index.json`` is a config
+    error (exit 2), never a silent no-op; exclusion is applied to the in-memory index only,
+    because ``index.json`` is not rewritten by a downstream stage (ARCHITECTURE.md ?5.1 item 3).
+    """
+    if index is None:
+        if ctx.exclude_views:
+            raise ConfigError(
+                "held-out views were requested but output/datasets/index.json does not exist; "
+                "run ingest first"
+            )
+        return [], []
+    excluded = ctx.resolve_exclusions(index)
+    index.mark_excluded(excluded)
+    return ctx.effective_names(index), excluded
+
+
+def _source_images(index: Index | None, names: list[str]) -> list[dict[str, Any]]:
+    """Only the effective views: a held-out image never appears in the provenance list (F2)."""
+    if index is None:
         return []
-    index = Index.load(index_path)
-    return [
-        {"name": v.image_name, "sha256": v.sha256, "used": bool(v.active and not v.excluded)}
-        for v in index.views
-    ]
+    rows: list[dict[str, Any]] = []
+    for name in names:
+        view = index.by_name(name)
+        if view is not None:
+            rows.append({"name": view.image_name, "sha256": view.sha256, "used": True})
+    return rows
 
 
 def run(cfg: Config, ctx: RunContext) -> StageResult:
     section = dict(ctx.section(STAGE))
     meter = Meter().start()
     try:
+        # Validate --views-file / run.exclude_views before any work so a typo exits 2 (F2).
+        index = _load_index(ctx)
+        views_used, views_excluded = _resolve_views(ctx, index)
+
         mesh_path = _resolve_mesh_path(cfg, ctx)
         ctx.logger.info(STAGE, "load", "loading mesh", mesh=str(mesh_path))
         data: MeshData = load_mesh(mesh_path)
@@ -213,7 +242,7 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 texture=texture_info,
                 bounds=mesh_bounds(preview),
                 cameras=cameras,
-                source_images=_source_images(ctx.output_root),
+                source_images=_source_images(index, views_used),
                 isolation=None,  # never claim isolation that did not run (F1)
                 versions=ctx.versions(),
                 warnings=warnings,
@@ -243,8 +272,8 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
                 status="ok",
                 meter=meter,
                 counters={**stats_counts, "formats": ",".join(formats)},
-                views_used=_active_names(ctx.output_root),
-                views_excluded=ctx.exclude_views,
+                views_used=views_used,
+                views_excluded=views_excluded,
                 run_id=ctx.run_id,
                 config_hash=ctx.config_hash,
             )
@@ -267,7 +296,8 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
             glb=bool(glb_report),
         )
         ctx.write_run_manifest(
-            {"export": {"views_used": _active_names(ctx.output_root), "views_excluded": ctx.exclude_views}}
+            {"export": {"views_used": views_used, "views_excluded": views_excluded}},
+            index=index,
         )
         return StageResult(
             stage=STAGE,
@@ -279,13 +309,6 @@ def run(cfg: Config, ctx: RunContext) -> StageResult:
     finally:
         if meter._thread is not None and meter._thread.is_alive():  # pragma: no cover
             meter.stop()
-
-
-def _active_names(output_root: Path) -> list[str]:
-    index_path = Path(output_root) / "datasets" / "index.json"
-    if not index_path.is_file():
-        return []
-    return [v.image_name for v in Index.load(index_path).active()]
 
 
 def _sha256(path: Path, chunk: int = 1 << 20) -> str:
